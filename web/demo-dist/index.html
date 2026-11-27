@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-HK">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>課堂電子書 互動示範</title>
+<style>
+/* VOICE: a product demo, calm and confident — the app itself is the show
+   IDEA: a classroom desk seen from above: teacher's laptop and a student's tablet side by side
+   PICTURE: the two live devices, filling the screen
+   COLOUR and TYPE: the app's own deep classroom-board blue with chalk-yellow accent; Noto Sans TC
+   LAYOUT: slim guide bar on top, two devices below; on narrow screens one device with tabs */
+:root{color-scheme:dark;--bg:#0f1a2e;--ink:#eef2f8;--muted:#9fb0cc;--chalk:#f5b041;--panel:#18263f;--frame:#27354f}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{background:radial-gradient(1200px 600px at 20% -10%,#1d3157,transparent),var(--bg);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;display:flex;flex-direction:column;overflow:hidden}
+header{flex:none;display:flex;align-items:center;gap:18px;padding:12px max(18px,2vw);flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:18px;white-space:nowrap}
+.brand svg{width:30px;height:30px}
+.brand small{font-weight:600;color:var(--muted);font-size:13px;border-left:1px solid #34476b;padding-left:10px}
+ol.steps{display:flex;gap:6px;list-style:none;margin:0;padding:0;flex:1;flex-wrap:wrap}
+ol.steps li{display:flex;align-items:center;gap:7px;padding:6px 11px 6px 7px;border-radius:30px;background:var(--panel);color:var(--muted);font-size:13px;white-space:nowrap;transition:background .3s,color .3s}
+ol.steps li i{width:20px;height:20px;border-radius:50%;background:#2a3b5c;display:grid;place-items:center;font-style:normal;font-size:11px;font-weight:800;color:#c8d3e6}
+ol.steps li.now{background:#24395f;color:#fff;box-shadow:inset 0 0 0 1.5px var(--chalk)}
+ol.steps li.done{color:#cfe9d6}
+ol.steps li.done i{background:#2e9d4b;color:#fff}
+.code{display:none;align-items:center;gap:8px;background:var(--chalk);color:#16233b;border-radius:10px;padding:6px 12px;font-weight:800;white-space:nowrap}
+.code.on{display:flex}
+.code b{font-size:18px;letter-spacing:2px;font-variant-numeric:tabular-nums}
+button.reset{height:36px;padding:0 14px;border-radius:9px;border:1px solid #34476b;background:transparent;color:var(--ink);font:inherit;font-weight:600;cursor:pointer}
+button.reset:hover{background:#1f3050}
+button:focus-visible{outline:2px solid var(--chalk);outline-offset:2px}
+.tabs{display:none;gap:4px;background:var(--panel);padding:3px;border-radius:10px}
+.tabs button{height:36px;padding:0 16px;border:0;border-radius:8px;background:transparent;color:var(--muted);font:inherit;font-weight:700;cursor:pointer}
+.tabs button.on{background:#fff;color:#16233b}
+main{flex:1;min-height:0;display:flex;gap:22px;padding:6px max(18px,2vw) max(16px,1.6vw);align-items:stretch}
+.dev{position:relative;display:flex;flex-direction:column;min-height:0}
+.dev .lbl{color:var(--muted);font-size:13px;font-weight:600;margin:0 0 6px 6px;display:flex;align-items:center;gap:8px}
+.dev .lbl em{font-style:normal;color:#64748b;font-weight:500}
+.screen{flex:1;min-height:0;background:var(--frame);padding:12px;border-radius:18px;box-shadow:0 24px 60px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.06)}
+.screen iframe{display:block;width:100%;height:100%;border:0;border-radius:8px;background:#16233b}
+#mac{flex:1.65}
+#ipad{flex:1;max-width:620px}
+#ipad .screen{padding:20px;border-radius:34px}
+#ipad .screen iframe{border-radius:14px}
+.loading{position:absolute;inset:30px 12px 12px;display:grid;place-items:center;color:var(--muted);pointer-events:none}
+.note{flex:none;text-align:center;color:#64748b;font-size:12px;padding:0 0 8px}
+@media (max-width:1000px){
+  .tabs{display:flex}
+  ol.steps{order:3;flex-basis:100%}
+  main{padding-top:0}
+  .dev{flex:1 !important;max-width:none !important}
+  main[data-show=teacher] #ipad, main[data-show=student] #mac{display:none}
+}
+@media (max-width:600px){ .brand small{display:none} ol.steps li span{display:none} ol.steps li{padding:6px} }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#22355a"/><path d="M14 18c6-2 12-1 18 3v27c-6-4-12-5-18-3z" fill="#fff"/><path d="M50 18c-6-2-12-1-18 3v27c6-4 12-5 18-3z" fill="#f5b041"/><path d="M38 38l9-13 3 2-9 13-4 1z" fill="#e5533d"/></svg>
+    課堂電子書 <small>互動示範</small>
+  </div>
+  <ol class="steps" id="steps">
+    <li data-k="started"><i>1</i><span>老師按「開始上課」</span></li>
+    <li data-k="joined"><i>2</i><span>學生按「進入課堂」</span></li>
+    <li data-k="nav"><i>3</i><span>老師翻頁</span></li>
+    <li data-k="drew"><i>4</i><span>老師用筆寫字</span></li>
+    <li data-k="mode"><i>5</i><span>試「鎖定／自由」</span></li>
+    <li data-k="ended"><i>6</i><span>結束課堂，學生重溫</span></li>
+  </ol>
+  <div class="code" id="code">課堂代碼 <b id="codev"></b></div>
+  <div class="tabs" role="tablist"><button class="on" data-show="teacher">老師</button><button data-show="student">學生</button></div>
+  <button class="reset" id="reset">重新開始</button>
+</header>
+<main id="main" data-show="teacher">
+  <section class="dev" id="mac"><div class="lbl">老師 <em>MacBook</em></div><div class="screen"><iframe id="ft" name="teacher" title="老師的畫面"></iframe></div><div class="loading" id="ld1">載入示範書本…</div></section>
+  <section class="dev" id="ipad"><div class="lbl">學生 <em>iPad</em></div><div class="screen"><iframe id="fs" name="student" title="學生的畫面"></iframe></div><div class="loading" id="ld2"></div></section>
+</main>
+<div class="note">示範版：資料只保存在這個瀏覽器分頁，重新整理後會重設。示範書本為自製教材。你也可以在老師書櫃按「上載電子書」試用自己的 PDF 或 EPUB。</div>
+<script type="module" src="parent.js"></script>
+</body>
+</html>

@@ -1,0 +1,114 @@
+# 課堂電子書（Classroom eBook Reader）
+
+一個給老師和學生上課用的電子書網頁應用程式：
+
+- **書櫃**：老師上載出版社提供的 **PDF** 或 **EPUB**（包括固定版面 EPUB），系統會自動製作封面。
+- **開始上課**：系統產生 6 位數課堂代碼，學生在 iPad / MacBook 的瀏覽器輸入代碼和姓名即可加入（每班最多 60 人，可調整）。
+- **同步翻頁**，有三種模式：
+  - **鎖定**：學生只能看老師的頁面
+  - **跟隨**：老師翻頁時學生自動跟着翻；學生也可以自己翻頁，畫面會顯示「回到老師的頁面」按鈕
+  - **自由**：學生自由閱讀
+- **老師筆記即時同步**：筆、螢光筆、直線、方框、橡皮擦、雷射筆、復原、清除本頁。老師在哪一頁寫字，跟隨中的學生會自動翻到那一頁。支援 Apple Pencil，並有防誤觸（用過 Pencil 之後，手指不會畫出筆跡）。
+- **學生功能**：舉手、自己的私人筆記（儲存在學生的裝置上）、顯示或隱藏老師筆記。
+- **老師面板**：顯示在線學生、每位學生在第幾頁、誰舉了手，也可以一鍵放下所有舉手。
+- **課堂記錄（只記錄筆記，不錄音）**：每節課老師的翻頁和每一筆筆跡都會連同時間記錄下來。課後老師（在書櫃的「課堂記錄」）和學生（用同一個課堂代碼）都可以**逐筆重溫**，可以拖動進度、調 1–8 倍速，也可以跳過停頓。
+- **備課模式**：上課前先在書上寫好筆記，上課時學生會看到這些筆記。
+
+介面以繁體中文為主，按 iPad 和 MacBook 的 Safari / Chrome 設計，並支援「加至主畫面」以全螢幕方式使用。
+
+---
+
+## 互動示範（Vercel）
+
+`web/demo-dist` 是一個不需要伺服器的示範版：老師和學生的畫面並排顯示在同一頁，伺服器在瀏覽器內模擬，所以可以部署在 Vercel 等靜態網站平台。重新產生示範版：`npm run build:demo`。
+
+正式上課版本需要 WebSocket 伺服器（`server/index.js`），請按下面的步驟部署到 Google Cloud Run；Vercel 的 serverless functions 不支援長時間的 WebSocket 連線。
+
+## 本機試用
+
+需要 Node.js 20 或以上。
+
+```bash
+npm install
+npm run build
+TEACHER_PASSWORD=你的密碼 npm start
+# 打開 http://localhost:8080
+```
+
+在同一部電腦開兩個瀏覽器視窗：一個用老師身份登入並按「開始上課」，另一個用學生身份輸入課堂代碼，就可以測試同步。
+如果要用 iPad 連線到電腦測試，在 iPad 打開 `http://<電腦的 IP>:8080`。
+
+## 部署到 Google Cloud Run
+
+```bash
+PROJECT=你的-gcp-project-id
+REGION=asia-east2            # 香港
+BUCKET=$PROJECT-ebook-data
+
+gcloud config set project $PROJECT
+gcloud services enable run.googleapis.com cloudbuild.googleapis.com storage.googleapis.com
+
+# 1. 建立 Cloud Storage bucket，用來存放書本、筆記和課堂記錄
+gcloud storage buckets create gs://$BUCKET --location=$REGION --uniform-bucket-level-access
+
+# 2. 讓 Cloud Run 的 service account 可以讀寫這個 bucket
+SA=$(gcloud projects describe $PROJECT --format='value(projectNumber)')-compute@developer.gserviceaccount.com
+gcloud storage buckets add-iam-policy-binding gs://$BUCKET --member=serviceAccount:$SA --role=roles/storage.objectAdmin
+
+# 3. 部署（在這個資料夾內執行）
+gcloud run deploy ebook-classroom --source . --region $REGION \
+  --allow-unauthenticated \
+  --set-env-vars STORAGE=gcs,GCS_BUCKET=$BUCKET,TEACHER_PASSWORD=請改成你的密碼,APP_SECRET=$(openssl rand -hex 32) \
+  --max-instances 1 --min-instances 1 \
+  --session-affinity --timeout 3600 \
+  --memory 1Gi --cpu 1
+```
+
+部署完成後，gcloud 會顯示網址，例如 `https://ebook-classroom-xxxxx.a.run.app`。
+
+**為甚麼要設定 `--max-instances 1`？** 上課的即時狀態（誰在線、老師在哪一頁）保存在伺服器記憶體中，所以全部連線都要連到同一部伺服器。一部 1 vCPU 的 instance 已足夠同時應付十多班（每班 40 人）。`--min-instances 1` 可以避免第一位用戶要等伺服器啟動，`--timeout 3600` 讓 WebSocket 連線可以維持最長 1 小時；連線中斷後，程式會自動重新連線並補回最新狀態。
+
+如果要用學校的網域，可以在 Cloud Run 設定 custom domain mapping。
+
+## 環境變數
+
+| 變數 | 說明 | 預設 |
+|---|---|---|
+| `TEACHER_PASSWORD` | 老師登入密碼 | `teacher123`（**一定要更改**） |
+| `APP_SECRET` | 簽發登入憑證用的密鑰 | 由密碼推算 |
+| `STORAGE` | `local` 或 `gcs` | `local` |
+| `GCS_BUCKET` | Cloud Storage bucket 名稱 | — |
+| `DATA_DIR` | 本機存放資料的資料夾 | `./data` |
+| `MAX_UPLOAD_MB` | 上載檔案大小上限 | 300 |
+| `MAX_STUDENTS` | 每班人數上限 | 60 |
+
+## 程式結構
+
+```
+server/index.js      HTTP API、WebSocket 即時課堂、課堂記錄
+server/storage.js    本機檔案或 Google Cloud Storage（不需要 SDK）
+web/src/
+  main.jsx           頁面路由
+  Home.jsx           首頁（學生加入／老師登入）
+  Library.jsx        書櫃、上載、課堂記錄
+  lessons.jsx        老師上課、學生上課、課堂重溫
+  Reader.jsx         閱讀器（雙頁、縮放、縮圖、目錄、工具列）
+  ink.jsx            筆記圖層（筆跡、橡皮擦、雷射筆、Apple Pencil）
+  docs/pdf.js        PDF 顯示（pdf.js，包括中文字型 CMap）
+  docs/epub.js       EPUB 顯示（固定版面及流動版面）
+scripts/build.mjs    esbuild 打包
+```
+
+### 設計重點
+
+- **筆跡座標**以頁面的比例（0–1）儲存，所以在 27 吋螢幕上畫的圈，在學生的 iPad 上也會在同一位置。
+- **流動版面 EPUB** 會在一個固定大小的虛擬頁面（640×900）內排版再縮放，所以每部裝置的頁數都一樣，老師說「第 12 頁」，每位學生看到的都是同一頁。
+- 書本檔案只有老師，以及持有該課堂代碼的學生可以下載。
+
+## 已知限制及下一步建議
+
+- 只有一個共用的老師密碼。如果有多位老師，建議接駁 Google Workspace for Education 登入，讓每位老師有自己的書櫃。
+- 課堂代碼是 6 位數字；如果學生要長期重溫，可考慮改為登入後才可存取。
+- 流動版面 EPUB 的頁數，取決於每部裝置都有相同字型（iPad 和 Mac 都是蘋方），所以不同作業系統之間頁數可能有少許差異。
+- 未有 QR Code 加入課堂、學生筆記雲端備份、匯出附筆記的 PDF；這些功能都可以在現有架構上加入。
+- 出版社電子書如果有 DRM 加密，需要先向出版社取得沒有加密的檔案或授權。
