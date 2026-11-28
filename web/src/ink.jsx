@@ -14,7 +14,7 @@ export class AnnStore {
     const p = m.page;
     const arr = () => (this.pages[p] ||= []);
     switch (m.type) {
-      case 'sb': arr().push({ ...m.stroke, pts: [...(m.stroke.pts || [])] }); break;
+      case 'sb': if (arr().some((x) => x.id === m.stroke.id)) return; arr().push({ ...m.stroke, pts: [...(m.stroke.pts || [])] }); break;
       case 'sp': {
         const s = (this.pages[p] || []).find((x) => x.id === m.id); if (!s) return;
         if (s.tool === 'line' || s.tool === 'rect') s.pts = [s.pts[0], m.pts[m.pts.length - 1] || s.pts[0]];

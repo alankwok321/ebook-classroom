@@ -63,3 +63,7 @@ export class Live {
   send(m) { if (this.closed) return; if (this.ready) setTimeout(() => this.conn.send(m), LAT); else if (m.type !== 'laser' && m.type !== 'presence') this.queue.push(m); }
   close() { if (this.closed) return; this.closed = true; this.conn.close(); }
 }
+
+export const LOGIN = 'password';
+export async function googleSignIn() { throw new Error('not available'); }
+export async function signOutAll() { auth.token = ''; }

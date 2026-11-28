@@ -1,0 +1,41 @@
+{
+  "rules": {
+    "teacherEmails": {
+      "$key": {
+        ".read": "auth != null && auth.token.email != null && auth.token.email.toLowerCase().replace('.', ',') === $key",
+        ".write": false
+      }
+    },
+    "books": {
+      ".read": "auth != null && auth.token.email_verified == true && root.child('teacherEmails').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true",
+      ".write": "auth != null && auth.token.email_verified == true && root.child('teacherEmails').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true",
+      "$bookId": {
+        ".read": "auth != null"
+      }
+    },
+    "annotations": {
+      "$bookId": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.token.email_verified == true && root.child('teacherEmails').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true"
+      }
+    },
+    "bookLessons": {
+      ".read": "auth != null && auth.token.email_verified == true && root.child('teacherEmails').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true",
+      ".write": "auth != null && auth.token.email_verified == true && root.child('teacherEmails').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true"
+    },
+    "lessons": {
+      "$code": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.token.email_verified == true && root.child('teacherEmails').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true",
+        "events": { ".indexOn": [".key"] },
+        "students": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && root.child('lessons').child($code).child('meta').exists() && !root.child('lessons').child($code).child('meta').child('endedAt').exists()",
+            ".validate": "newData.hasChildren(['name']) || !newData.exists() || data.exists()",
+            "name": { ".validate": "newData.isString() && newData.val().length <= 30" }
+          }
+        }
+      }
+    }
+  }
+}

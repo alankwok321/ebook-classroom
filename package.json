@@ -8,13 +8,16 @@
     "build": "node scripts/build.mjs",
     "dev": "node scripts/build.mjs --watch & node --watch server/index.js",
     "start": "node server/index.js",
-    "build:demo": "node scripts/build-demo.mjs"
+    "build:demo": "node scripts/build-demo.mjs",
+    "build:firebase": "node scripts/build.mjs --firebase",
+    "vercel-build": "node scripts/build.mjs --firebase && node scripts/build-demo.mjs && cp -r web/demo-dist web/dist/demo"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "dependencies": {
-    "ws": "^8.21.0"
+    "ws": "^8.21.0",
+    "@vercel/blob": "latest"
   },
   "devDependencies": {
     "esbuild": "^0.28.0",

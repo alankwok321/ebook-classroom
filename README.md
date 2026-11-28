@@ -18,6 +18,19 @@
 
 ---
 
+## 正式版本：Vercel + Firebase（目前部署方式）
+
+網址：https://ebook-classroom.vercel.app（互動示範在 `/demo/`）
+
+- **Firebase Realtime Database**（專案 `ebook-classroom`，新加坡）：書櫃、老師筆記、上課狀態、學生名單、課堂記錄
+- **Firebase Authentication**：老師用 Google 帳戶登入（只限 `teacherEmails` 名單內的電郵），學生以匿名身份加入
+- **Vercel Blob**：書本檔案和封面，由瀏覽器直接上載（`api/blob-upload.js` 會先確認是老師）
+- 安全規則：`database.rules.json`
+- 加入另一位老師：在 Firebase 控制台 → Realtime Database → `teacherEmails` 加一項，鍵是電郵（把 `.` 換成 `,`），值是 `true`
+- 建置：`npm run vercel-build`（`--firebase` 會把 `web/src/api.js` 換成 `web/src/firebase/api-firebase.js`）
+
+`server/` 內的 Node 伺服器版本仍然可以照下面的方法部署到 Google Cloud Run。
+
 ## 互動示範（Vercel）
 
 `web/demo-dist` 是一個不需要伺服器的示範版：老師和學生的畫面並排顯示在同一頁，伺服器在瀏覽器內模擬，所以可以部署在 Vercel 等靜態網站平台。重新產生示範版：`npm run build:demo`。

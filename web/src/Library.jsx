@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { LuBookOpen, LuUpload, LuLogOut, LuRadio, LuPencil, LuHistory, LuTrash2, LuX, LuPlay, LuEllipsis } from 'react-icons/lu';
-import { api, auth, uploadBook, coverUrl } from './api.js';
+import { api, auth, uploadBook, coverUrl, signOutAll } from './api.js';
 import { nav } from './router.js';
 import { fmtCode } from './lessons.jsx';
 import { openPdf } from './docs/pdf.js';
@@ -68,7 +68,7 @@ export function Library() {
         <h1>我的書櫃</h1>
         <div className="spacer" />
         <button className="btn primary" onClick={() => fileRef.current.click()}><LuUpload /> 上載電子書</button>
-        <button className="btn ghost" onClick={() => { auth.token = ''; nav('/'); }}><LuLogOut /> 登出</button>
+        <button className="btn ghost" onClick={async () => { await signOutAll(); nav('/'); }}><LuLogOut /> 登出</button>
         <input ref={fileRef} type="file" accept=".pdf,.epub,application/pdf,application/epub+zip" multiple hidden onChange={(e) => { handleFiles([...e.target.files]); e.target.value = ''; }} />
       </header>
       {err && <p className="error pad">{err}</p>}

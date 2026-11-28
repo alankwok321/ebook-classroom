@@ -8,6 +8,7 @@ const require = createRequire(import.meta.url);
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const out = path.join(root, 'web/dist');
 const watch = process.argv.includes('--watch');
+const firebase = process.argv.includes('--firebase') || process.env.BACKEND === 'firebase';
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 
@@ -18,7 +19,18 @@ fs.cpSync(path.join(pdfjsDir, 'standard_fonts'), path.join(out, 'standard_fonts'
 fs.cpSync(path.join(root, 'web/public'), out, { recursive: true });
 fs.copyFileSync(path.join(root, 'web/index.html'), path.join(out, 'index.html'));
 
+const plugins = [];
+if (firebase) plugins.push({
+  name: 'firebase-backend',
+  setup(build) {
+    build.onResolve({ filter: /^\.\/api\.js$/ }, (args) => (args.importer.includes(`${path.sep}src${path.sep}`) && !/(firebase|demo)/.test(args.importer) ? { path: path.join(root, 'web/src/firebase/api-firebase.js') } : undefined));
+    build.onResolve({ filter: /^https:\/\// }, (args) => ({ path: args.path, external: true }));
+    // @vercel/blob is installed on Vercel; keep local builds working without it
+    build.onResolve({ filter: /^@vercel\/blob/ }, (args) => { try { require.resolve(args.path); return undefined; } catch { console.warn('[build] @vercel/blob not installed here; marking external'); return { path: args.path, external: true }; } });
+  },
+});
 const opts = {
+  plugins,
   entryPoints: { app: path.join(root, 'web/src/main.jsx') },
   bundle: true, format: 'esm', outdir: out, minify: !watch, sourcemap: true,
   target: ['safari15', 'chrome100'], jsx: 'automatic', loader: { '.js': 'jsx' },
