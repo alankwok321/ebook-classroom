@@ -79,8 +79,10 @@ svg { flex: none; }
 
 .reader-body { flex: 1; min-height: 0; display: flex; position: relative; }
 .stage-wrap { flex: 1; min-width: 0; position: relative; }
-.stage { position: absolute; inset: 0; overflow: hidden; background: radial-gradient(ellipse at 50% 40%, #e7eaf0, var(--stage)); touch-action: pan-y; }
-.stage.zoomed { overflow: auto; touch-action: auto; -webkit-overflow-scrolling: touch; }
+.stage { position: absolute; inset: 0; overflow: hidden; background: radial-gradient(ellipse at 50% 40%, #e7eaf0, var(--stage)); touch-action: none; overscroll-behavior: contain; }
+.stage.zoomed { overflow: auto; touch-action: pan-x pan-y; -webkit-overflow-scrolling: touch; }
+.epub-page iframe { pointer-events: none; }
+.hint-toast { position: absolute; left: 50%; top: 18px; transform: translateX(-50%); z-index: 15; background: rgba(22,35,59,.92); color: #fff; padding: 10px 18px; border-radius: 30px; font-size: 14px; font-weight: 600; pointer-events: none; animation: rise .2s ease-out; }
 .spread { display: flex; align-items: center; justify-content: center; width: max-content; min-width: 100%; margin: 0 auto; }
 .stage.zoomed .spread { align-items: flex-start; }
 

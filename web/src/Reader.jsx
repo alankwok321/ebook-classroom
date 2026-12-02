@@ -97,23 +97,49 @@ export function Reader({
   // pinch / ctrl-wheel zoom
   useEffect(() => {
     const el = stageRef.current; let base = 1;
-    const wheel = (e) => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); setZoom((z) => clampZ(z * Math.exp(-e.deltaY / 200))); } };
-    const gs = (e) => { e.preventDefault(); base = zoomRef.current; };
+    let acc = 0, coolUntil = 0, resetT;
+    const wheel = (e) => {
+      if (e.ctrlKey || e.metaKey) { e.preventDefault(); setZoom((z) => clampZ(z * Math.exp(-e.deltaY / 200))); return; }
+      if (zoomRef.current > 1.01) return; // zoomed: let the page scroll normally
+      e.preventDefault();
+      // trackpad / mouse-wheel scroll turns pages (one page per gesture)
+      const now = Date.now();
+      if (now < coolUntil) return;
+      acc += Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+      clearTimeout(resetT); resetT = setTimeout(() => { acc = 0; }, 250);
+      if (Math.abs(acc) > 60) { navRef.current.turn(acc > 0 ? 1 : -1); acc = 0; coolUntil = now + 450; }
+    };
+    const gs = (e) => { e.preventDefault(); base = zoomRef.current; pinching.current = true; swipe.current = null; };
     const gc = (e) => { e.preventDefault(); setZoom(clampZ(base * e.scale)); };
     el.addEventListener('wheel', wheel, { passive: false });
     el.addEventListener('gesturestart', gs); el.addEventListener('gesturechange', gc);
-    return () => { el.removeEventListener('wheel', wheel); el.removeEventListener('gesturestart', gs); el.removeEventListener('gesturechange', gc); };
+    const ge = () => { pinching.current = false; };
+    el.addEventListener('gestureend', ge);
+    return () => { el.removeEventListener('wheel', wheel); el.removeEventListener('gesturestart', gs); el.removeEventListener('gesturechange', gc); el.removeEventListener('gestureend', ge); clearTimeout(resetT); };
   }, []);
   const zoomRef = useRef(zoom); zoomRef.current = zoom;
+  const pinching = useRef(false);
+  const [hint, setHint] = useState(null);
+  const hintT = useRef(null);
+  const flash = (msg) => { setHint(msg); clearTimeout(hintT.current); hintT.current = setTimeout(() => setHint(null), 1600); };
+  const navRef = useRef(null);
+  navRef.current = { turn: (d) => { if (navLocked) { flash('老師已鎖定頁面'); return; } (d > 0 ? next : prev)(); } };
 
-  // swipe to turn pages (hand tool, not zoomed)
+  // swipe to turn pages (hand tool, not zoomed): left/right or up/down, like flicking through a book
   const swipe = useRef(null);
-  const sDown = (e) => { if (tool === 'hand' && zoom <= 1.01 && e.isPrimary) swipe.current = { x: e.clientX, y: e.clientY, t: Date.now() }; };
-  const sUp = (e) => {
-    const s = swipe.current; swipe.current = null; if (!s) return;
-    const dx = e.clientX - s.x, dy = e.clientY - s.y;
-    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5 && Date.now() - s.t < 800) (dx < 0 ? next : prev)();
+  const sDown = (e) => {
+    if (tool !== 'hand' || zoom > 1.01 || !e.isPrimary || pinching.current) { swipe.current = null; return; }
+    swipe.current = { x: e.clientX, y: e.clientY, t: Date.now(), id: e.pointerId };
   };
+  const sUp = (e) => {
+    const s = swipe.current; swipe.current = null;
+    if (!s || s.id !== e.pointerId || pinching.current) return;
+    const dx = e.clientX - s.x, dy = e.clientY - s.y, adx = Math.abs(dx), ady = Math.abs(dy);
+    if (Date.now() - s.t > 1500) return;
+    if (adx > 50 && adx >= ady) navRef.current.turn(dx < 0 ? 1 : -1);
+    else if (ady > 50) navRef.current.turn(dy < 0 ? 1 : -1);
+  };
+  const sCancel = () => { swipe.current = null; };
 
   // layout
   const pad = 20, gap = 0;
@@ -193,7 +219,7 @@ export function Reader({
         )}
 
         <div className="stage-wrap">
-        <main className={'stage' + (zoom > 1.01 ? ' zoomed' : '')} ref={stageRef} onPointerDown={sDown} onPointerUp={sUp}>
+        <main className={'stage' + (zoom > 1.01 ? ' zoomed' : '')} ref={stageRef} onPointerDown={sDown} onPointerUp={sUp} onPointerCancel={sCancel}>
           <div className="spread" style={{ minHeight: '100%', padding: pad }}>
             {pages.map((p, k) => {
               const w = ph * src.aspect(p);
@@ -237,6 +263,7 @@ export function Reader({
           </nav>
         )}
         {floating}
+        {hint && <div className="hint-toast" role="status">{hint}</div>}
         </div>
 
         {rightPanel}
