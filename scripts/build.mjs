@@ -25,8 +25,6 @@ if (firebase) plugins.push({
   setup(build) {
     build.onResolve({ filter: /^\.\/api\.js$/ }, (args) => (args.importer.includes(`${path.sep}src${path.sep}`) && !/(firebase|demo)/.test(args.importer) ? { path: path.join(root, 'web/src/firebase/api-firebase.js') } : undefined));
     build.onResolve({ filter: /^https:\/\// }, (args) => ({ path: args.path, external: true }));
-    // @vercel/blob is installed on Vercel; keep local builds working without it
-    build.onResolve({ filter: /^@vercel\/blob/ }, (args) => { try { require.resolve(args.path); return undefined; } catch { console.warn('[build] @vercel/blob not installed here; marking external'); return { path: args.path, external: true }; } });
   },
 });
 const opts = {

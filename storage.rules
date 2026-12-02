@@ -1,0 +1,27 @@
+rules_version = '2';
+// Firebase Storage rules for 課堂電子書.
+// Teachers (listed below) upload and delete book files and covers; any signed-in user
+// (teachers, and students who joined a lesson anonymously) can read them.
+// To add a teacher, add their Google email here AND under teacherEmails in the Realtime Database.
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isTeacher() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.lower() in ['alankwok321@gmail.com'];
+    }
+    match /books/{file} {
+      allow read: if request.auth != null;
+      allow write: if isTeacher()
+        && (request.resource == null || (request.resource.size < 600 * 1024 * 1024
+            && request.resource.contentType.matches('application/(pdf|epub\\+zip|octet-stream)')));
+    }
+    match /covers/{file} {
+      allow read: if request.auth != null;
+      allow write: if isTeacher() && (request.resource == null || (request.resource.size < 5 * 1024 * 1024 && request.resource.contentType.matches('image/.*')));
+    }
+    match /{rest=**} {
+      allow read, write: if false;
+    }
+  }
+}

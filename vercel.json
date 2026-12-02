@@ -14,5 +14,11 @@
       ]
     }
   ],
-  "installCommand": "npm install"
+  "installCommand": "npm install",
+  "rewrites": [
+    {
+      "source": "/fbs/:path*",
+      "destination": "https://firebasestorage.googleapis.com/:path*"
+    }
+  ]
 }

@@ -1,12 +1,12 @@
 // Firebase replacement for ../api.js. Same exports, so the reader and lesson screens are unchanged.
 //  - Firebase Realtime Database: books list, teacher annotations, live lessons (state, students, event stream = recording)
 //  - Firebase Auth: Google sign-in for teachers (allow-listed by email), anonymous sign-in for students
-//  - Vercel Blob: the book files and covers (uploaded straight from the browser via /api/blob-upload)
+//  - Firebase Storage: the book files and covers (uploaded straight from the teacher's browser)
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
 import { getAuth, onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signInAnonymously, signOut } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
 import { getDatabase, ref, get, set, update, push, remove, onValue, onChildAdded, query, orderByKey, startAfter, limitToLast, onDisconnect } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js';
 import { firebaseConfig } from './config.js';
-import { uploadToBlob } from './blob.js';
+import { uploadFile, deleteFile, sameOrigin } from './blob.js';
 
 const app = initializeApp(firebaseConfig);
 const fa = getAuth(app);
@@ -66,7 +66,6 @@ export async function googleSignIn() {
   return cred.user;
 }
 export async function signOutAll() { auth.token = ''; try { await signOut(fa); } catch {} }
-async function idToken() { return (await teacherUser()).getIdToken(); }
 
 // ---------------------------------------------------------------- "HTTP" API
 export async function api(path, { method = 'GET', body } = {}) {
@@ -95,14 +94,13 @@ export async function api(path, { method = 'GET', body } = {}) {
       if (!sub && method === 'DELETE') {
         if (b.live) await update(R(), { [`lessons/${b.live}/meta/endedAt`]: Date.now() });
         await update(R(), { ['books/' + id]: null, ['annotations/' + id]: null });
-        const urls = [b.url, b.coverUrl].filter(Boolean);
-        if (urls.length) fetch('/api/blob-delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ urls, idToken: await idToken() }) }).catch(() => {});
+        for (const p of [b.path, b.coverPath].filter(Boolean)) deleteFile(p);
         return { ok: true };
       }
       if (!sub && method === 'PATCH') { if (body?.title) await update(R('books/' + id), { title: String(body.title).slice(0, 120) }); return bookMeta(id, { ...b, title: body?.title || b.title }); }
       if (sub === 'cover' && method === 'PUT') {
-        const res = await uploadToBlob(`covers/${id}.png`, body, { contentType: 'image/png', idToken: await idToken() });
-        await update(R('books/' + id), { coverUrl: res.url });
+        const res = await uploadFile(`covers/${id}.png`, body, { contentType: 'image/png' });
+        await update(R('books/' + id), { coverUrl: res.url, coverPath: res.path });
         return { ok: true };
       }
       if (sub === 'recordings') {
@@ -137,8 +135,8 @@ export async function uploadBook(file, onProgress) {
   if (!isPdf && !isZip) throw new Error('只支援 PDF 或 EPUB 檔案');
   const format = isPdf ? 'pdf' : 'epub';
   const id = push(R('books')).key;
-  const res = await uploadToBlob(`books/${id}.${format}`, file, { contentType: isPdf ? 'application/pdf' : 'application/epub+zip', idToken: await idToken(), onProgress });
-  const book = { title: file.name.replace(/\.(pdf|epub)$/i, '').slice(0, 120), format, size: file.size, createdAt: Date.now(), url: res.url };
+  const res = await uploadFile(`books/${id}.${format}`, file, { contentType: isPdf ? 'application/pdf' : 'application/epub+zip', onProgress });
+  const book = { title: file.name.replace(/\.(pdf|epub)$/i, '').slice(0, 120), format, size: file.size, createdAt: Date.now(), url: res.url, path: res.path };
   await set(R('books/' + id), book);
   return { ...bookMeta(id, book), createdAt: book.createdAt };
 }
@@ -149,7 +147,7 @@ export async function fetchBookFile(bookId) {
   await anyUser();
   const b = (await get(R('books/' + bookId))).val();
   if (!b?.url) throw new Error('找不到書本檔案');
-  const r = await fetch(b.url);
+  const r = await fetch(sameOrigin(b.url));
   if (!r.ok) throw new Error('無法下載書本 (' + r.status + ')');
   const buf = await r.arrayBuffer();
   fileCache.clear(); fileCache.set(bookId, buf);

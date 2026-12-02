@@ -24,9 +24,9 @@
 
 - **Firebase Realtime Database**（專案 `ebook-classroom`，新加坡）：書櫃、老師筆記、上課狀態、學生名單、課堂記錄
 - **Firebase Authentication**：老師用 Google 帳戶登入（只限 `teacherEmails` 名單內的電郵），學生以匿名身份加入
-- **Vercel Blob**：書本檔案和封面，由瀏覽器直接上載（`api/blob-upload.js` 會先確認是老師）
+- **Firebase Storage**：書本檔案和封面，由老師的瀏覽器直接上載（規則：`storage.rules`）；下載經 `/fbs/*`（Vercel 轉發到 Firebase Storage），所以不用設定 CORS
 - 安全規則：`database.rules.json`
-- 加入另一位老師：在 Firebase 控制台 → Realtime Database → `teacherEmails` 加一項，鍵是電郵（把 `.` 換成 `,`），值是 `true`
+- 加入另一位老師：(1) Firebase 控制台 → Realtime Database → `teacherEmails` 加一項，鍵是電郵（把 `.` 換成 `,`），值是 `true`；(2) 在 `storage.rules` 的電郵名單加入同一個電郵，然後在 Firebase 控制台 → Storage → 規則發布
 - 建置：`npm run vercel-build`（`--firebase` 會把 `web/src/api.js` 換成 `web/src/firebase/api-firebase.js`）
 
 `server/` 內的 Node 伺服器版本仍然可以照下面的方法部署到 Google Cloud Run。
