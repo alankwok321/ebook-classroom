@@ -223,12 +223,17 @@ export class Live {
       this.unsubs.push(onValue(R(`lessons/${code}/meta/endedAt`), (s) => { if (s.val() && !this.endedSelf) this.emit({ type: 'ended' }); }));
     } else code = null;
     this.ready = true;
-    this.emit({ type: 'opened', role: 'teacher', className: cls.name, book: bookMeta(m.bookId, b), ticket: 'fb', annotations: toPages(rawAnn), live: !!code, code, sessionId: code, startedAt: meta?.startedAt, state: meta?.state || { page: 1, mode: 'free' }, students });
+    this.emit({ type: 'opened', role: 'teacher', className: cls.name, classCode: cls.joinCode || '', book: bookMeta(m.bookId, b), ticket: 'fb', annotations: toPages(rawAnn), live: !!code, code, sessionId: code, startedAt: meta?.startedAt, state: meta?.state || { page: 1, mode: 'free' }, students });
     const q = this.queue; this.queue = []; q.forEach((x) => this.send(x));
   }
   async createLesson(bookId, rawAnn) {
-    let code;
-    for (let i = 0; i < 20; i++) { code = String(100000 + Math.floor(Math.random() * 900000)); if (!(await get(R(`lessons/${code}/meta`))).exists()) break; }
+    // claim an unused 6-digit lesson code (the rules only allow writing a code that does not exist yet)
+    let code = null;
+    for (let i = 0; i < 20 && !code; i++) {
+      const c = String(100000 + Math.floor(Math.random() * 900000));
+      try { await set(R('lessonCodes/' + c), { classId: this.classId, at: Date.now() }); code = c; } catch {}
+    }
+    if (!code) throw err(500, '未能產生課堂代碼，請再試');
     const meta = { bookId, classId: this.classId, teacher: this.uid, teacherEmail: this.email, teacherName: this.teacherName, startedAt: Date.now(), state: { page: 1, mode: 'follow' } };
     await update(R(), {
       [`lessons/${code}/meta`]: meta,
@@ -358,7 +363,8 @@ const wrap = (fn) => async (...a) => { try { return await fn(...a); } catch (e) 
 export const listClasses = wrap(async ({ all = false } = {}) => {
   const me = await getMe(); if (!me?.isTeacher) throw err(401, '請先登入');
   const raw = (await get(R('classes'))).val() || {};
-  return Object.entries(raw).map(([id, c]) => ({ id, name: c.name || '未命名班別', createdAt: c.createdAt || 0, teachers: Object.keys(c.teachers || {}).map(keyToEmail), books: Object.keys(c.books || {}), live: c.live || {} }))
+  return Object.entries(raw).map(([id, c]) => ({ id, name: c.name || '未命名班別', createdAt: c.createdAt || 0, teachers: Object.keys(c.teachers || {}).map(keyToEmail), books: Object.keys(c.books || {}), live: c.live || {}, joinCode: c.joinCode || '',
+      students: Object.entries(c.students || {}).map(([uid, s]) => ({ uid, name: s.name || '學生', joinedAt: s.joinedAt || 0 })).sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant')) }))
     .filter((c) => (all && me.isAdmin) || c.teachers.includes(me.email))
     .sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'));
 });
@@ -367,14 +373,36 @@ export const listAllBooks = wrap(async () => {
   const all = (await get(R('books'))).val() || {};
   return Object.fromEntries(Object.entries(all).map(([id, b]) => [id, { ...bookMeta(id, b), createdAt: b.createdAt, hasCover: !!b.coverUrl, coverUrl: b.coverUrl || '', owner: b.owner ? keyToEmail(b.owner) : '' }]));
 });
+async function freeClassCode() {
+  for (let i = 0; i < 30; i++) { const c = String(100000 + Math.floor(Math.random() * 900000)); if (!(await get(R('classCodes/' + c))).exists()) return c; }
+  throw err(500, '未能產生班別代碼，請再試');
+}
 export const saveClass = wrap(async (id, { name }) => {
   await needAdmin();
   const cid = id || push(R('classes')).key;
   if (id) await update(R('classes/' + cid), { name: String(name).slice(0, 60) });
-  else await set(R('classes/' + cid), { name: String(name).slice(0, 60), createdAt: Date.now() });
+  else {
+    const code = await freeClassCode();
+    await set(R('classes/' + cid), { name: String(name).slice(0, 60), createdAt: Date.now(), joinCode: code });
+    await set(R('classCodes/' + code), cid);
+  }
   return cid;
 });
-export const deleteClass = wrap(async (id) => { await needAdmin(); await update(R(), { ['classes/' + id]: null, ['annotations/' + id]: null }); });
+// new class code (also used for older classes that have none); the old code stops working
+export const resetClassCode = wrap(async (cid) => {
+  const old = (await get(R(`classes/${cid}/joinCode`))).val();
+  const code = await freeClassCode();
+  await set(R('classCodes/' + code), cid);
+  await set(R(`classes/${cid}/joinCode`), code);
+  if (old) await remove(R('classCodes/' + old)).catch(() => {});
+  return code;
+});
+export const removeStudent = wrap(async (cid, uid) => { await remove(R(`classes/${cid}/students/${uid}`)); });
+export const deleteClass = wrap(async (id) => {
+  await needAdmin();
+  const code = (await get(R(`classes/${id}/joinCode`))).val();
+  await update(R(), { ['classes/' + id]: null, ['annotations/' + id]: null, ...(code ? { ['classCodes/' + code]: null } : {}) });
+});
 export const setClassTeacher = wrap(async (classId, email, on) => { await needAdmin(); await set(R(`classes/${classId}/teachers/${emailKey(email)}`), on ? true : null); });
 export const setClassBook = wrap(async (classId, bookId, on) => { await set(R(`classes/${classId}/books/${bookId}`), on ? true : null); });
 
@@ -423,3 +451,50 @@ export const lessonStudents = wrap(async (code) => {
 });
 export const deleteRecord = wrap(async (rec) => { await update(R(), { ['lessons/' + rec.code]: null, [`classLessons/${rec.classId}/${rec.code}`]: null }); });
 export const CLASSES = true;
+
+// ---------------------------------------------------------------- students: join a class once, then see all its lessons
+export const CLASS_CODES = true;
+export const joinClass = wrap(async (code, name) => {
+  const c = String(code || '').replace(/\D/g, '');
+  const nm = String(name || '').trim().slice(0, 30);
+  if (c.length !== 6) throw err(400, '請輸入 6 位數字的班別代碼');
+  if (!nm) throw err(400, '請輸入你的姓名');
+  const u = await anyUser();
+  let cid = null;
+  try { cid = (await get(R('classCodes/' + c))).val(); } catch {}
+  if (!cid) throw err(404, '找不到這個班別代碼，請向老師確認');
+  await set(R(`classes/${cid}/students/${u.uid}`), { name: nm, code: c, joinedAt: Date.now() });
+  await set(R(`studentClasses/${u.uid}/${cid}`), true);
+  try { localStorage.setItem('ebook.name', nm); } catch {}
+  return cid;
+});
+export async function hasStudentClasses() {
+  const u = await currentUser(); if (!u) return false;
+  try { return (await get(R('studentClasses/' + u.uid))).exists(); } catch { return false; }
+}
+export const myStudentClasses = wrap(async () => {
+  const u = await currentUser(); if (!u) return [];
+  const ids = Object.keys((await get(R('studentClasses/' + u.uid))).val() || {});
+  const out = [];
+  for (const cid of ids) {
+    const me = (await get(R(`classes/${cid}/students/${u.uid}`)).catch(() => null))?.val();
+    if (!me) continue; // removed by the teacher
+    const [name, recs] = await Promise.all([get(R(`classes/${cid}/name`)).then((s) => s.val()), get(R('classLessons/' + cid)).then((s) => s.val() || {})]);
+    const lessons = [];
+    for (const [code, r] of Object.entries(recs)) lessons.push({ code, bookId: r.bookId, teacherName: r.teacherName || '', startedAt: r.startedAt, endedAt: r.endedAt || null });
+    const titles = {};
+    await Promise.all([...new Set(lessons.map((l) => l.bookId))].map(async (bid) => { titles[bid] = (await get(R(`books/${bid}/title`)).catch(() => null))?.val() || '（已刪除的書本）'; }));
+    lessons.forEach((l) => { l.bookTitle = titles[l.bookId]; });
+    lessons.sort((a, b) => b.startedAt - a.startedAt);
+    out.push({ id: cid, name: name || '班別', myName: me.name, lessons });
+  }
+  return out;
+});
+// live lessons of a class, updated in real time: cb({ [bookId]: lessonCode })
+export function watchClassLive(cid, cb) { return onValue(R(`classes/${cid}/live`), (s) => cb(s.val() || {}), () => cb({})); }
+export const leaveClass = wrap(async (cid) => {
+  const u = await currentUser(); if (!u) return;
+  await remove(R(`classes/${cid}/students/${u.uid}`)).catch(() => {});
+  await remove(R(`studentClasses/${u.uid}/${cid}`));
+});
+export const bookTitle = async (bid) => (await get(R(`books/${bid}/title`)).catch(() => null))?.val() || '';

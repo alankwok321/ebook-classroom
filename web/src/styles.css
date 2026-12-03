@@ -384,3 +384,17 @@ svg { flex: none; }
   .rec-time { width: 44px; font-size: 15px; }
   .rec-row { flex-wrap: wrap; }
 }
+
+/* ---------- student class page ---------- */
+.live-banner { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; margin-top: 20px; padding: 16px 18px; border-radius: 16px; background: linear-gradient(135deg, var(--red), #ff6b5e); color: #fff; box-shadow: 0 10px 24px color-mix(in srgb, var(--red) 30%, transparent); animation: rise .3s ease-out; }
+.live-banner + .live-banner { margin-top: 10px; }
+.live-icon { width: 44px; height: 44px; border-radius: 50%; background: rgba(255,255,255,.22); display: flex; align-items: center; justify-content: center; font-size: 22px; flex: none; }
+.live-icon svg { animation: blink 1.6s infinite; }
+.lb-text { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.lb-text b { font-size: 18px; }
+.lb-text span { font-size: 14px; opacity: .9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lb-go { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 16px; border-radius: 999px; background: #fff; color: var(--red); font-weight: 700; font-size: 15px; white-space: nowrap; }
+.quiet-card { display: flex; align-items: center; gap: 10px; margin-top: 20px; padding: 14px 16px; border-radius: 14px; background: var(--bg2); color: var(--label2); font-size: 15px; }
+.quiet-card svg { color: var(--label3); flex: none; }
+.sub-h { font-size: 17px; margin: 18px 0 0; }
+.code-mono { font-size: 17px; letter-spacing: .08em; font-variant-numeric: tabular-nums; margin-right: 6px; }

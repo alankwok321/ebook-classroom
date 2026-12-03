@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { LuPlus, LuTrash2, LuPencil, LuX, LuUserPlus, LuBookOpen } from 'react-icons/lu';
-import { listClasses, listAllBooks, listTeachers, saveClass, deleteClass, setClassTeacher, setClassBook, addTeacher, removeTeacher, setAdmin, api, coverUrl, CLASSES } from './api.js';
+import { LuPlus, LuTrash2, LuPencil, LuX, LuUserPlus, LuBookOpen, LuRefreshCw } from 'react-icons/lu';
+import { listClasses, listAllBooks, listTeachers, resetClassCode, removeStudent, CLASS_CODES, saveClass, deleteClass, setClassTeacher, setClassBook, addTeacher, removeTeacher, setAdmin, api, coverUrl, CLASSES } from './api.js';
 import { nav } from './router.js';
 import { AppNav } from './AppNav.jsx';
 import { useMe } from './Library.jsx';
@@ -74,6 +74,24 @@ export function Admin() {
                     <button className="icon-btn" title="重新命名" aria-label="重新命名" onClick={() => { const n = prompt('班別名稱', c.name); if (n && n.trim()) run(() => saveClass(c.id, { name: n.trim() })); }}><LuPencil /></button>
                     <button className="icon-btn danger" title="刪除班別" aria-label="刪除班別" onClick={() => { if (confirm(`刪除班別「${c.name}」？班內的老師筆記會刪除；書本和課堂記錄會保留。`)) run(() => deleteClass(c.id)); }}><LuTrash2 /></button>
                   </div>
+                  {CLASS_CODES && (
+                    <div className="card-sec">
+                      <span className="sec-label">代碼</span>
+                      <div className="chips">
+                        {c.joinCode ? <b className="code-mono">{c.joinCode.replace(/(\d{3})(\d{3})/, '$1 $2')}</b> : <span className="muted small">未有</span>}
+                        <button className="btn small" onClick={() => { if (!c.joinCode || confirm('換一個新的班別代碼？舊代碼會失效，已加入的學生不受影響。')) run(() => resetClassCode(c.id)); }}><LuRefreshCw /> {c.joinCode ? '更換' : '產生'}</button>
+                      </div>
+                    </div>
+                  )}
+                  {CLASS_CODES && (
+                    <div className="card-sec">
+                      <span className="sec-label">學生</span>
+                      <div className="chips">
+                        {c.students.length === 0 && <span className="muted small">未有學生加入</span>}
+                        {c.students.map((s) => <span key={s.uid} className="chip">{s.name}<button aria-label={'移出 ' + s.name} onClick={() => { if (confirm(`把 ${s.name} 移出 ${c.name}？`)) run(() => removeStudent(c.id, s.uid)); }}><LuX /></button></span>)}
+                      </div>
+                    </div>
+                  )}
                   <div className="card-sec">
                     <span className="sec-label">老師</span>
                     <div className="chips">

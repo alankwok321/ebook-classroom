@@ -23,3 +23,9 @@ export async function listRecords() {
 export async function lessonStudents() { return []; }
 export async function deleteRecord(rec) { await api(`/books/${rec.bookId}/recordings/${rec.id || rec.code}`, { method: 'DELETE' }); }
 export const CLASSES = false;
+export const CLASS_CODES = false;
+export const resetClassCode = NA, removeStudent = NA, joinClass = NA, leaveClass = NA;
+export async function hasStudentClasses() { return false; }
+export async function myStudentClasses() { return []; }
+export function watchClassLive() { return () => {}; }
+export async function bookTitle() { return ''; }

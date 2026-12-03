@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { LuBookOpen, LuGraduationCap, LuUserRound, LuArrowRight } from 'react-icons/lu';
-import { api, auth, LOGIN, googleSignIn, signOutAll } from './api.js';
+import { api, auth, LOGIN, googleSignIn, signOutAll, CLASS_CODES, joinClass, hasStudentClasses } from './api.js';
 import { nav } from './router.js';
 
 export function Home({ code: initialCode }) {
@@ -11,8 +11,15 @@ export function Home({ code: initialCode }) {
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
 
+  const [joined, setJoined] = useState(false);
+  useEffect(() => { if (CLASS_CODES) hasStudentClasses().then(setJoined); }, []);
   const join = async (e) => {
     e.preventDefault(); setMsg('');
+    if (CLASS_CODES) {
+      setBusy(true);
+      try { await joinClass(code, name); nav('/student'); } catch (err) { setMsg(err.message); } finally { setBusy(false); }
+      return;
+    }
     const c = code.replace(/\D/g, '');
     if (c.length !== 6) return setMsg('請輸入 6 位數字的課堂代碼');
     if (!name.trim()) return setMsg('請輸入你的姓名');
@@ -54,13 +61,17 @@ export function Home({ code: initialCode }) {
         </div>
         {tab === 'student' ? (
           <form onSubmit={join}>
-            <label>課堂代碼</label>
+            {CLASS_CODES && joined && (
+              <button type="button" className="btn wide" onClick={() => nav('/student')}>進入我的班別 <LuArrowRight /></button>
+            )}
+            {CLASS_CODES && joined && <p className="muted small center">或者用新的班別代碼加入另一個班別：</p>}
+            <label>{CLASS_CODES ? '班別代碼' : '課堂代碼'}</label>
             <input className="code-input" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" placeholder="000000" autoFocus={!initialCode} />
             <label>姓名</label>
             <input value={name} onChange={(e) => setName(e.target.value)} placeholder="例如：陳小明" maxLength={30} autoFocus={!!initialCode} />
             {msg && <p className="error">{msg}</p>}
-            <button className="btn primary wide" disabled={busy}>進入課堂 <LuArrowRight /></button>
-            <p className="muted small center">課堂結束後，用同一個代碼可以重溫老師的筆記。</p>
+            <button className="btn primary wide" disabled={busy}>{CLASS_CODES ? '加入班別' : '進入課堂'} <LuArrowRight /></button>
+            <p className="muted small center">{CLASS_CODES ? '班別代碼只需輸入一次。加入後，老師上課時會自動出現，舊的課堂也可以隨時重溫。' : '課堂結束後，用同一個代碼可以重溫老師的筆記。'}</p>
           </form>
         ) : auth.token ? (
           <div className="form">

@@ -5,6 +5,7 @@ import { Home } from './Home.jsx';
 import { Library } from './Library.jsx';
 import { Records } from './Records.jsx';
 import { Admin } from './Admin.jsx';
+import { StudentHome } from './StudentHome.jsx';
 import { TeacherLesson, StudentLesson, Replay } from './lessons.jsx';
 import './styles.css';
 
@@ -14,6 +15,7 @@ function App() {
   if (a === 'library') return <Library />;
   if (a === 'records') return <Records key={query.get('c') || ''} />;
   if (a === 'admin') return <Admin />;
+  if (a === 'student') return <StudentHome />;
   if (a === 'teach' && b) return <TeacherLesson key={'t' + b + query.get('c')} bookId={b} classId={query.get('c') || ''} live />;
   if (a === 'prep' && b) return <TeacherLesson key={'p' + b + query.get('c')} bookId={b} classId={query.get('c') || ''} live={false} />;
   if (a === 'c' && b) return <StudentLesson key={b} code={b} />;

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LuChevronLeft, LuUsers, LuLock, LuNavigation, LuBookOpen, LuHand, LuCopy, LuX, LuEye, LuEyeOff, LuPlay, LuPause, LuRadio, LuCheck } from 'react-icons/lu';
-import { api, auth, clientId, fetchBookFile, Live } from './api.js';
+import { api, auth, clientId, fetchBookFile, Live, CLASS_CODES } from './api.js';
 import { AnnStore } from './ink.jsx';
 import { Reader } from './Reader.jsx';
 import { openPdf } from './docs/pdf.js';
@@ -64,6 +64,7 @@ export function TeacherLesson({ bookId, live, classId }) {
   const store = useMemo(() => new AnnStore(), []);
   const [book, setBook] = useState(null);
   const [className, setClassName] = useState('');
+  const [classCode, setClassCode] = useState('');
   const [ticket, setTicket] = useState(null);
   const [page, setPage] = useState(1);
   const [mode, setMode] = useState('follow');
@@ -86,7 +87,7 @@ export function TeacherLesson({ bookId, live, classId }) {
       (reconnect) => ({ type: 'teacher-open', token: auth.token, bookId, classId, live: live && !reconnect, resume: live }),
       (m) => {
         if (m.type === 'opened') {
-          setBook(m.book); setTicket(m.ticket); if (m.className) setClassName(m.className);
+          setBook(m.book); setTicket(m.ticket); if (m.className) setClassName(m.className); if (m.classCode) setClassCode(m.classCode);
           store.replace(m.annotations);
           for (const q of l.queue) if (DRAW.has(q.type)) store.apply(q);
           if (m.live) {
@@ -131,7 +132,7 @@ export function TeacherLesson({ bookId, live, classId }) {
         <div className="loading-card">
           <LuCheck className="loading-icon ok" />
           <h2>課堂已結束</h2>
-          <p className="muted">筆記已儲存為課堂記錄。學生可以用代碼 <b>{fmtCode(code)}</b> 重溫這節課。</p>
+          <p className="muted">{CLASS_CODES ? `筆記已儲存為課堂記錄。${className || '班別'}的學生可以在「我的班別」重溫這節課。` : <>筆記已儲存為課堂記錄。學生可以用代碼 <b>{fmtCode(code)}</b> 重溫這節課。</>}</p>
           <div className="row gap">
             {sessionId && <button className="btn" onClick={() => nav(`/replay/${bookId}/${sessionId}`)}>重溫課堂</button>}
             <button className="btn" onClick={() => nav('/records' + (classId ? '?c=' + classId : ''))}>課堂記錄</button>
@@ -155,7 +156,7 @@ export function TeacherLesson({ bookId, live, classId }) {
         <StatusDot status={status} />
         {code ? (
           <>
-            <button className="live-badge" onClick={() => setInvite(true)} title="邀請學生"><LuRadio /> 上課中 <b>{fmtCode(code)}</b></button>
+            <button className="live-badge" onClick={() => setInvite(true)} title="邀請學生"><LuRadio /> 上課中 {CLASS_CODES ? (classCode && <b>{fmtCode(classCode)}</b>) : <b>{fmtCode(code)}</b>}</button>
             <div className="seg dark" role="group" aria-label="同步模式">
               <button className={mode === 'lock' ? 'on' : ''} onClick={() => changeMode('lock')} title="學生只能看老師的頁面"><LuLock /> 鎖定</button>
               <button className={mode === 'follow' ? 'on' : ''} onClick={() => changeMode('follow')} title="學生跟隨老師翻頁，也可自行翻頁"><LuNavigation /> 跟隨</button>
@@ -212,12 +213,27 @@ export function TeacherLesson({ bookId, live, classId }) {
         <div className="modal-bg" onClick={() => setInvite(false)}>
           <div className="modal invite" onClick={(e) => e.stopPropagation()}>
             <button className="icon-btn close" onClick={() => setInvite(false)} aria-label="關閉"><LuX /></button>
-            <p className="muted">請學生打開以下網址，輸入課堂代碼</p>
-            <div className="big-code">{fmtCode(code)}</div>
-            <div className="join-url">
-              <span>{location.origin}/#/join/{code}</span>
-              <button className="btn small" onClick={() => navigator.clipboard?.writeText(`${location.origin}/#/join/${code}`)}><LuCopy /> 複製連結</button>
-            </div>
+            {CLASS_CODES ? (
+              <>
+                <p className="muted">已加入{className}的學生，打開「我的班別」就會看到「進入課堂」。<br />新同學請在首頁輸入班別代碼加入：</p>
+                <div className="big-code">{classCode ? fmtCode(classCode) : '—'}</div>
+                {classCode && (
+                  <div className="join-url">
+                    <span>{location.origin}/#/join/{classCode}</span>
+                    <button className="btn small" onClick={() => navigator.clipboard?.writeText(`${location.origin}/#/join/${classCode}`)}><LuCopy /> 複製連結</button>
+                  </div>
+                )}
+              </>
+            ) : (
+              <>
+                <p className="muted">請學生打開以下網址，輸入課堂代碼</p>
+                <div className="big-code">{fmtCode(code)}</div>
+                <div className="join-url">
+                  <span>{location.origin}/#/join/{code}</span>
+                  <button className="btn small" onClick={() => navigator.clipboard?.writeText(`${location.origin}/#/join/${code}`)}><LuCopy /> 複製連結</button>
+                </div>
+              </>
+            )}
             <p className="muted small">已加入：{online.length} 人</p>
             <button className="btn primary wide" onClick={() => setInvite(false)}>開始</button>
           </div>
@@ -267,7 +283,7 @@ export function StudentLesson({ code }) {
   const opened = useRef(false);
 
   useEffect(() => {
-    if (!name) { nav('/join/' + code); return; }
+    if (!name) { nav(CLASS_CODES ? '/student' : '/join/' + code); return; }
     const l = new Live(
       () => ({ type: 'join', code, name, clientId: clientId(code) }),
       (m) => {
@@ -305,7 +321,7 @@ export function StudentLesson({ code }) {
   useEffect(() => { liveRef.current?.send({ type: 'presence', page }); }, [page]);
   const emitMine = useCallback((m) => mine.apply(m), [mine]);
 
-  if (err) return <Loading title="無法加入課堂" error={err} onBack={() => nav('/join/' + code)} />;
+  if (err) return <Loading title="無法加入課堂" error={err} onBack={() => nav(CLASS_CODES ? '/student' : '/join/' + code)} />;
   if (ended) {
     const openReview = async () => {
       try {
@@ -320,7 +336,7 @@ export function StudentLesson({ code }) {
           <h2>課堂已結束</h2>
           <p className="muted">你可以重溫老師在這節課的筆記。你自己的筆記已儲存在這部裝置。</p>
           <div className="row gap">
-            <button className="btn" onClick={() => nav('/')}>返回首頁</button>
+            <button className="btn" onClick={() => nav(CLASS_CODES ? '/student' : '/')}>{CLASS_CODES ? '我的班別' : '返回首頁'}</button>
             <button className="btn primary" onClick={openReview}><LuPlay /> 重溫課堂</button>
           </div>
         </div>
@@ -333,7 +349,7 @@ export function StudentLesson({ code }) {
   const away = !vis.includes(tPage);
   const header = (
     <>
-      <button className="back-btn" onClick={() => { if (confirm('離開課堂？')) nav('/'); }}><LuChevronLeft /><span>離開</span></button>
+      <button className="back-btn" onClick={() => { if (confirm('離開課堂？')) nav(CLASS_CODES ? '/student' : '/'); }}><LuChevronLeft /><span>離開</span></button>
       <div className="title">{book.title}</div>
       <div className="top-right">
         <StatusDot status={status} />
@@ -443,7 +459,7 @@ export function Replay({ bookId, sid, k }) {
 
   const header = (
     <>
-      <button className="back-btn" onClick={() => nav(auth.token && !k ? '/records' : '/')}><LuChevronLeft /><span>{auth.token && !k ? '課堂記錄' : '返回'}</span></button>
+      <button className="back-btn" onClick={() => nav(auth.token && !k ? '/records' : CLASS_CODES ? '/student' : '/')}><LuChevronLeft /><span>{auth.token && !k ? '課堂記錄' : CLASS_CODES ? '我的班別' : '返回'}</span></button>
       <div className="title">{book.title}</div>
       <div className="top-right">
         <span className="mode-chip"><LuPlay /> 課堂重溫 · {new Date(rec.startedAt).toLocaleString('zh-HK', { dateStyle: 'medium', timeStyle: 'short' })}</span>

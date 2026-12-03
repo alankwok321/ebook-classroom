@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { LuUpload, LuRadio, LuPencil, LuTrash2, LuEllipsis, LuHistory, LuCircleMinus, LuUsers, LuShieldCheck } from 'react-icons/lu';
-import { api, auth, uploadBook, coverUrl, getMe, listClasses, listAllBooks, setClassBook, CLASSES } from './api.js';
+import { LuUpload, LuRadio, LuPencil, LuTrash2, LuEllipsis, LuHistory, LuCircleMinus, LuUsers, LuShieldCheck, LuKeyRound, LuX, LuRefreshCw, LuCopy } from 'react-icons/lu';
+import { api, auth, uploadBook, coverUrl, getMe, listClasses, listAllBooks, setClassBook, CLASSES, CLASS_CODES, resetClassCode, removeStudent } from './api.js';
 import { nav } from './router.js';
 import { fmtCode } from './lessons.jsx';
 import { AppNav } from './AppNav.jsx';
@@ -49,6 +49,7 @@ export function Library() {
   const [uploads, setUploads] = useState([]);
   const [menu, setMenu] = useState(null);
   const [drag, setDrag] = useState(false);
+  const [roster, setRoster] = useState(false);
   const fileRef = useRef(null);
 
   const load = async () => {
@@ -93,10 +94,11 @@ export function Library() {
       <div className="page-head">
         <div>
           <h1 className="lib-title">{cls ? cls.name : '我的班別'}</h1>
-          {cls && <p className="lib-sub">{shelf.length} 本電子書{CLASSES && cls.teachers.length > 0 && <> · 老師：{cls.teachers.join('、')}</>}</p>}
+          {cls && <p className="lib-sub">{shelf.length} 本電子書{CLASS_CODES && <> · {cls.students.length} 位學生</>}{CLASSES && cls.teachers.length > 0 && <> · 老師：{cls.teachers.join('、')}</>}</p>}
         </div>
         {cls && (
           <div className="head-actions">
+            {CLASS_CODES && <button className="btn" onClick={() => setRoster(true)}><LuKeyRound /> 班別代碼及學生</button>}
             <button className="btn" onClick={() => nav('/records?c=' + cls.id)}><LuHistory /> 課堂記錄</button>
             <button className="btn primary" onClick={() => fileRef.current.click()}><LuUpload /> 上載電子書</button>
           </div>
@@ -132,6 +134,38 @@ export function Library() {
           <LuUpload />
           <h3>{cls.name} 還沒有電子書</h3>
           <p>把出版社提供的 PDF 或 EPUB 檔案拖到這裏，或按此選擇檔案。{me.isAdmin && CLASSES && ' 你也可以在「管理」頁把現有的書本加入這個班別。'}</p>
+        </div>
+      )}
+
+      {roster && cls && (
+        <div className="modal-bg" onClick={() => setRoster(false)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <button className="icon-btn close" onClick={() => setRoster(false)} aria-label="關閉"><LuX /></button>
+            <h2>{cls.name}</h2>
+            <p className="muted">學生在首頁選「學生」，輸入班別代碼和姓名就會加入這個班別。之後老師上課時，課堂會自動出現在學生的「我的班別」。</p>
+            {cls.joinCode ? (
+              <>
+                <div className="big-code">{fmtCode(cls.joinCode)}</div>
+                <div className="join-url">
+                  <span>{location.origin}/#/join/{cls.joinCode}</span>
+                  <button className="btn small" onClick={() => navigator.clipboard?.writeText(`${location.origin}/#/join/${cls.joinCode}`)}><LuCopy /> 複製連結</button>
+                </div>
+              </>
+            ) : <p className="notice">這個班別還沒有班別代碼。</p>}
+            <p className="center"><button className="btn small" onClick={async () => { if (!cls.joinCode || confirm('換一個新的班別代碼？舊代碼會失效，但已加入的學生不受影響。')) { try { await resetClassCode(cls.id); await load(); } catch (e) { alert(e.message); } } }}><LuRefreshCw /> {cls.joinCode ? '更換代碼' : '產生班別代碼'}</button></p>
+            <h3 className="sub-h">學生（{cls.students.length}）</h3>
+            {cls.students.length === 0 ? <p className="muted small">還沒有學生加入。</p> : (
+              <ul className="rec-list">
+                {cls.students.map((s) => (
+                  <li key={s.uid}>
+                    <span className="avatar sm">{s.name.slice(0, 1)}</span>
+                    <div><strong>{s.name}</strong><span className="muted small">{s.joinedAt ? '加入於 ' + new Date(s.joinedAt).toLocaleDateString('zh-HK') : ''}</span></div>
+                    <button className="icon-btn danger" title="移出班別" aria-label={'移出 ' + s.name} onClick={async () => { if (confirm(`把 ${s.name} 移出 ${cls.name}？`)) { try { await removeStudent(cls.id, s.uid); await load(); } catch (e) { alert(e.message); } } }}><LuTrash2 /></button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </div>
       )}
 
