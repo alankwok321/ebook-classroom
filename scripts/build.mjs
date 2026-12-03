@@ -36,4 +36,11 @@ const opts = {
   logLevel: 'info',
 };
 if (watch) { const ctx = await esbuild.context(opts); await ctx.watch(); }
-else await esbuild.build(opts);
+else {
+  await esbuild.build(opts);
+  // cache-bust: index.html points at this build's files, so devices never keep an old version
+  const { createHash } = await import('node:crypto');
+  const h = createHash('sha1').update(fs.readFileSync(path.join(out, 'app.js'))).update(fs.readFileSync(path.join(out, 'app.css'))).digest('hex').slice(0, 10);
+  const idx = path.join(out, 'index.html');
+  fs.writeFileSync(idx, fs.readFileSync(idx, 'utf8').replace('/app.css"', `/app.css?v=${h}"`).replace('/app.js"', `/app.js?v=${h}"`));
+}
