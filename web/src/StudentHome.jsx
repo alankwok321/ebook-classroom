@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { LuBookOpen, LuPlay, LuRadio, LuPlus, LuLogOut, LuArrowRight } from 'react-icons/lu';
+import { LuBookOpen, LuPlay, LuRadio, LuPlus, LuLogOut, LuArrowRight, LuChevronLeft, LuChevronRight } from 'react-icons/lu';
 import { myStudentClasses, watchClassLive, leaveClass, bookTitle, currentAccount, signOutAll } from './api.js';
 import { nav } from './router.js';
 
@@ -38,7 +38,20 @@ export function StudentHome() {
 
   const enter = (code) => { try { localStorage.setItem('ebook.name', cls.myName); } catch {} nav('/c/' + code); };
   const past = (cls?.lessons || []).filter((l) => l.endedAt);
-  const groups = useMemo(() => { const g = []; for (const l of past) { const k = dayKey(l.startedAt); if (!g.length || g[g.length - 1][0] !== k) g.push([k, []]); g[g.length - 1][1].push(l); } return g; }, [cls, classes]);
+  // records are picked by book first, then by lesson
+  const [book, setBookRaw] = useState(() => { try { return sessionStorage.getItem('ebook.sbook') || ''; } catch { return ''; } });
+  const setBook = (b) => { setBookRaw(b); try { sessionStorage.setItem('ebook.sbook', b); } catch {} };
+  const books = useMemo(() => {
+    const m = new Map();
+    for (const l of past) {
+      if (!m.has(l.bookId)) m.set(l.bookId, { id: l.bookId, title: l.bookTitle, cover: l.bookCover, format: l.bookFormat, lessons: [] });
+      m.get(l.bookId).lessons.push(l);
+    }
+    return [...m.values()]; // past is newest first, so books are ordered by their latest lesson
+  }, [cls, classes]);
+  const curBook = books.find((b) => b.id === book) || null;
+  const shown = curBook ? curBook.lessons : [];
+  const groups = useMemo(() => { const g = []; for (const l of shown) { const k = dayKey(l.startedAt); if (!g.length || g[g.length - 1][0] !== k) g.push([k, []]); g[g.length - 1][1].push(l); } return g; }, [curBook]);
 
   return (
     <div className="library">
@@ -83,6 +96,32 @@ export function StudentHome() {
           ))}
           {Object.keys(live).length === 0 && <div className="quiet-card"><LuRadio /> 現在沒有課堂進行中。老師開始上課時，這裏會自動出現「進入課堂」。</div>}
 
+          {!curBook && books.length > 0 && (
+            <>
+              <h2 className="group-title">課堂記錄 · 選擇書本</h2>
+              <div className="shelf student-shelf">
+                {books.map((b) => (
+                  <article key={b.id} className="book-card" onClick={() => setBook(b.id)}>
+                    <div className="cover">
+                      {b.cover ? <img src={b.cover} alt="" /> : <div className="cover-ph"><span>{b.title}</span></div>}
+                      {b.format && <span className={'fmt ' + b.format}>{b.format.toUpperCase()}</span>}
+                    </div>
+                    <div className="book-title">{b.title}</div>
+                    <div className="muted small">{b.lessons.length} 節課堂 · 最近 {new Date(b.lessons[0].startedAt).toLocaleDateString('zh-HK', { month: 'numeric', day: 'numeric' })}</div>
+                  </article>
+                ))}
+              </div>
+            </>
+          )}
+          {curBook && (
+            <div className="book-head">
+              <button className="btn ghost small" onClick={() => setBook('')}><LuChevronLeft /> 全部書本</button>
+              <div className="book-head-main">
+                {curBook.cover ? <img src={curBook.cover} alt="" /> : <span className="cover-ph mini" />}
+                <div><b>{curBook.title}</b><span className="muted small">{curBook.lessons.length} 節課堂可以重溫</span></div>
+              </div>
+            </div>
+          )}
           {groups.map(([day, rows]) => (
             <section key={day}>
               <h2 className="group-title">{day}</h2>
@@ -92,7 +131,7 @@ export function StudentHome() {
                     <div className="rec-row">
                       <div className="rec-time">{timeOf(l.startedAt)}</div>
                       <div className="rec-main">
-                        <strong>{l.bookTitle}</strong>
+                        <strong>第 {curBook.lessons.length - curBook.lessons.indexOf(l)} 節</strong>
                         <span className="muted small">{l.teacherName}{l.teacherName && ' · '}{Math.max(1, Math.round((l.endedAt - l.startedAt) / 60000))} 分鐘</span>
                       </div>
                       <button className="btn small primary" onClick={() => nav(`/replay/${l.bookId}/${l.code}?k=fb`)}><LuPlay /> 重溫</button>

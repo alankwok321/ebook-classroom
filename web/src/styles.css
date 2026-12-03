@@ -414,3 +414,13 @@ img.avatar { object-fit: cover; padding: 0; }
 .modal.narrow input { width: 100%; height: 44px; border-radius: 10px; border: 1px solid var(--sep, rgba(60,60,67,.2)); padding: 0 12px; font-size: 17px; background: var(--bg, #fff); color: var(--label); }
 .modal-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--sep, rgba(60,60,67,.15)); }
 .btn.danger { color: #ff3b30; }
+
+/* student records: pick a book first */
+.student-shelf { padding: 8px 0 8px; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 26px 20px; }
+.student-shelf .book-card { cursor: pointer; gap: 6px; }
+.book-title { font-weight: 600; font-size: 15px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.book-head { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; margin: 18px 0 4px; }
+.book-head-main { display: flex; align-items: center; gap: 12px; }
+.book-head-main img, .book-head-main .cover-ph.mini { width: 44px; height: 58px; object-fit: cover; border-radius: 3px; box-shadow: 0 2px 8px rgba(0,0,0,.15); padding: 0; }
+.book-head-main > div { display: flex; flex-direction: column; }
+.book-head-main b { font-size: 19px; }

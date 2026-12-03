@@ -510,9 +510,12 @@ export const myStudentClasses = wrap(async () => {
     const [name, recs] = await Promise.all([get(R(`classes/${cid}/name`)).then((s) => s.val()), get(R('classLessons/' + cid)).then((s) => s.val() || {})]);
     const lessons = [];
     for (const [code, r] of Object.entries(recs)) lessons.push({ code, bookId: r.bookId, teacherName: r.teacherName || '', startedAt: r.startedAt, endedAt: r.endedAt || null });
-    const titles = {};
-    await Promise.all([...new Set(lessons.map((l) => l.bookId))].map(async (bid) => { titles[bid] = (await get(R(`books/${bid}/title`)).catch(() => null))?.val() || '（已刪除的書本）'; }));
-    lessons.forEach((l) => { l.bookTitle = titles[l.bookId]; });
+    const metas = {};
+    await Promise.all([...new Set(lessons.map((l) => l.bookId))].map(async (bid) => {
+      const b = (await get(R(`books/${bid}`)).catch(() => null))?.val();
+      metas[bid] = b ? { title: b.title || '電子書', coverUrl: b.coverUrl || '', format: b.format || '' } : { title: '（已刪除的書本）', coverUrl: '', format: '' };
+    }));
+    lessons.forEach((l) => { l.bookTitle = metas[l.bookId].title; l.bookCover = metas[l.bookId].coverUrl; l.bookFormat = metas[l.bookId].format; });
     lessons.sort((a, b) => b.startedAt - a.startedAt);
     out.push({ id: cid, name: name || '班別', myName: me.name, lessons });
   }
