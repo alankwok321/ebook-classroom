@@ -498,7 +498,11 @@ export const joinClass = wrap(async (code, name) => {
 });
 export async function hasStudentClasses() {
   const u = await currentUser(); if (!u || u.isAnonymous) return false;
-  try { return (await get(R('studentClasses/' + u.uid))).exists(); } catch { return false; }
+  try {
+    const ids = Object.keys((await get(R('studentClasses/' + u.uid))).val() || {});
+    for (const cid of ids) if ((await get(R(`classes/${cid}/students/${u.uid}`)).catch(() => null))?.exists()) return true;
+    return false;
+  } catch { return false; }
 }
 export const myStudentClasses = wrap(async () => {
   const u = await currentUser(); if (!u || u.isAnonymous) return [];
@@ -506,7 +510,7 @@ export const myStudentClasses = wrap(async () => {
   const out = [];
   for (const cid of ids) {
     const me = (await get(R(`classes/${cid}/students/${u.uid}`)).catch(() => null))?.val();
-    if (!me) continue; // removed by the teacher
+    if (!me) { remove(R(`studentClasses/${u.uid}/${cid}`)).catch(() => {}); continue; } // removed by the teacher: tidy the index
     const [name, recs] = await Promise.all([get(R(`classes/${cid}/name`)).then((s) => s.val()), get(R('classLessons/' + cid)).then((s) => s.val() || {})]);
     const lessons = [];
     for (const [code, r] of Object.entries(recs)) lessons.push({ code, bookId: r.bookId, teacherName: r.teacherName || '', startedAt: r.startedAt, endedAt: r.endedAt || null });
