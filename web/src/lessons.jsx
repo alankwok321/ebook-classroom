@@ -60,9 +60,10 @@ function StatusDot({ status }) {
 // =====================================================================
 // Teacher: live lesson (live=true) or preparation mode (live=false)
 // =====================================================================
-export function TeacherLesson({ bookId, live }) {
+export function TeacherLesson({ bookId, live, classId }) {
   const store = useMemo(() => new AnnStore(), []);
   const [book, setBook] = useState(null);
+  const [className, setClassName] = useState('');
   const [ticket, setTicket] = useState(null);
   const [page, setPage] = useState(1);
   const [mode, setMode] = useState('follow');
@@ -82,10 +83,10 @@ export function TeacherLesson({ bookId, live }) {
   useEffect(() => {
     if (!auth.token) { nav('/'); return; }
     const l = new Live(
-      (reconnect) => ({ type: 'teacher-open', token: auth.token, bookId, live: live && !reconnect, resume: live }),
+      (reconnect) => ({ type: 'teacher-open', token: auth.token, bookId, classId, live: live && !reconnect, resume: live }),
       (m) => {
         if (m.type === 'opened') {
-          setBook(m.book); setTicket(m.ticket);
+          setBook(m.book); setTicket(m.ticket); if (m.className) setClassName(m.className);
           store.replace(m.annotations);
           for (const q of l.queue) if (DRAW.has(q.type)) store.apply(q);
           if (m.live) {
@@ -106,7 +107,7 @@ export function TeacherLesson({ bookId, live }) {
     );
     liveRef.current = l;
     return () => l.close();
-  }, [bookId, live]);
+  }, [bookId, live, classId]);
 
   const bk = useBook(book, ticket);
 
@@ -133,7 +134,8 @@ export function TeacherLesson({ bookId, live }) {
           <p className="muted">筆記已儲存為課堂記錄。學生可以用代碼 <b>{fmtCode(code)}</b> 重溫這節課。</p>
           <div className="row gap">
             {sessionId && <button className="btn" onClick={() => nav(`/replay/${bookId}/${sessionId}`)}>重溫課堂</button>}
-            <button className="btn primary" onClick={() => nav('/library')}>返回書櫃</button>
+            <button className="btn" onClick={() => nav('/records' + (classId ? '?c=' + classId : ''))}>課堂記錄</button>
+            <button className="btn primary" onClick={() => nav('/library')}>返回班別</button>
           </div>
         </div>
       </div>
@@ -147,7 +149,7 @@ export function TeacherLesson({ bookId, live }) {
 
   const header = (
     <>
-      <button className="back-btn" onClick={() => nav('/library')}><LuChevronLeft /><span>書櫃</span></button>
+      <button className="back-btn" onClick={() => nav('/library')}><LuChevronLeft /><span>{className || '班別'}</span></button>
       <div className="title">{book.title}</div>
       <div className="top-right">
         <StatusDot status={status} />
@@ -167,7 +169,7 @@ export function TeacherLesson({ bookId, live }) {
         ) : (
           <>
             <span className="mode-chip">備課模式</span>
-            <button className="top-btn accent" onClick={() => nav(`/teach/${bookId}`)}><LuRadio /> 開始上課</button>
+            <button className="top-btn accent" onClick={() => nav(`/teach/${bookId}${classId ? '?c=' + classId : ''}`)}><LuRadio /> 開始上課</button>
           </>
         )}
       </div>
@@ -441,7 +443,7 @@ export function Replay({ bookId, sid, k }) {
 
   const header = (
     <>
-      <button className="back-btn" onClick={() => nav(auth.token && !k ? '/library' : '/')}><LuChevronLeft /><span>返回</span></button>
+      <button className="back-btn" onClick={() => nav(auth.token && !k ? '/records' : '/')}><LuChevronLeft /><span>{auth.token && !k ? '課堂記錄' : '返回'}</span></button>
       <div className="title">{book.title}</div>
       <div className="top-right">
         <span className="mode-chip"><LuPlay /> 課堂重溫 · {new Date(rec.startedAt).toLocaleString('zh-HK', { dateStyle: 'medium', timeStyle: 'short' })}</span>

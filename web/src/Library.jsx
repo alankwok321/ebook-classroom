@@ -1,12 +1,13 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { LuBookOpen, LuUpload, LuLogOut, LuRadio, LuPencil, LuHistory, LuTrash2, LuX, LuPlay, LuEllipsis } from 'react-icons/lu';
-import { api, auth, uploadBook, coverUrl, signOutAll } from './api.js';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { LuUpload, LuRadio, LuPencil, LuTrash2, LuEllipsis, LuHistory, LuCircleMinus, LuUsers, LuShieldCheck } from 'react-icons/lu';
+import { api, auth, uploadBook, coverUrl, getMe, listClasses, listAllBooks, setClassBook, CLASSES } from './api.js';
 import { nav } from './router.js';
 import { fmtCode } from './lessons.jsx';
+import { AppNav } from './AppNav.jsx';
 import { openPdf } from './docs/pdf.js';
 import { openEpub } from './docs/epub.js';
 
-async function makeCover(file) {
+export async function makeCover(file) {
   const buf = await file.arrayBuffer();
   const canvas = document.createElement('canvas');
   const W = 360;
@@ -29,26 +30,48 @@ async function makeCover(file) {
   return new Promise((r) => canvas.toBlob(r, 'image/png'));
 }
 
+export function useMe() {
+  const [me, setMe] = useState(undefined);
+  useEffect(() => {
+    if (!auth.token) { nav('/'); return; }
+    getMe().then((m) => { if (!m?.isTeacher) { auth.token = ''; nav('/'); } else setMe(m); }).catch(() => nav('/'));
+  }, []);
+  return me;
+}
+
+// 我的班別 — the teacher's classes and each class's books
 export function Library() {
-  const [books, setBooks] = useState(null);
+  const me = useMe();
+  const [classes, setClasses] = useState(null);
+  const [books, setBooks] = useState({});
+  const [sel, setSel] = useState(() => localStorage.getItem('ebook.class') || '');
   const [err, setErr] = useState('');
   const [uploads, setUploads] = useState([]);
-  const [recs, setRecs] = useState(null); // { book, list }
   const [menu, setMenu] = useState(null);
-  const fileRef = useRef(null);
   const [drag, setDrag] = useState(false);
+  const fileRef = useRef(null);
 
-  const load = () => api('/books').then(setBooks).catch((e) => { if (e.status === 401) { auth.token = ''; nav('/'); } else setErr(e.message); });
-  useEffect(() => { if (!auth.token) nav('/'); else load(); }, []);
+  const load = async () => {
+    try {
+      const [c, b] = await Promise.all([listClasses(), listAllBooks()]);
+      setClasses(c); setBooks(b);
+    } catch (e) { if (e.status === 401) { auth.token = ''; nav('/'); } else setErr(e.message); }
+  };
+  useEffect(() => { if (me) load(); }, [me]);
   useEffect(() => { const f = () => setMenu(null); window.addEventListener('click', f); return () => window.removeEventListener('click', f); }, []);
 
+  const cls = useMemo(() => classes?.find((c) => c.id === sel) || classes?.[0] || null, [classes, sel]);
+  useEffect(() => { if (cls) localStorage.setItem('ebook.class', cls.id); }, [cls?.id]);
+  const shelf = cls ? cls.books.map((id) => books[id]).filter(Boolean).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)) : [];
+
   const handleFiles = async (files) => {
+    if (!cls) return;
     for (const file of files) {
       if (!/\.(pdf|epub)$/i.test(file.name)) { alert(`「${file.name}」不是 PDF 或 EPUB 檔案`); continue; }
       const id = Math.random();
       setUploads((u) => [...u, { id, name: file.name, p: 0 }]);
       try {
-        const book = await uploadBook(file, (p) => setUploads((u) => u.map((x) => (x.id === id ? { ...x, p } : x))));
+        const book = await uploadBook(file, (p) => setUploads((u) => u.map((x) => (x.id === id ? { ...x, p } : x))), cls.id);
         setUploads((u) => u.map((x) => (x.id === id ? { ...x, p: 1, step: '製作封面…' } : x)));
         try { const png = await makeCover(file); if (png) await api(`/books/${book.id}/cover`, { method: 'PUT', body: png, headers: { 'Content-Type': 'image/png' } }); } catch (e) { console.warn('cover', e); }
       } catch (e) { alert(e.message); }
@@ -57,85 +80,93 @@ export function Library() {
     }
   };
 
-  const openRecs = async (book) => { setRecs({ book, list: null }); setRecs({ book, list: await api(`/books/${book.id}/recordings`) }); };
-  const rename = async (b) => { const t = prompt('書名', b.title); if (t && t.trim()) { await api(`/books/${b.id}`, { method: 'PATCH', body: { title: t } }); load(); } };
-  const remove = async (b) => { if (confirm(`刪除「${b.title}」？書本、老師筆記都會刪除。`)) { await api(`/books/${b.id}`, { method: 'DELETE' }); load(); } };
+  const canEdit = (b) => me?.isAdmin || !CLASSES || (b.owner && b.owner === me?.email);
+  const rename = async (b) => { const t = prompt('書名', b.title); if (t && t.trim()) { await api(`/books/${b.id}`, { method: 'PATCH', body: { title: t } }).catch((e) => alert(e.message)); load(); } };
+  const remove = async (b) => { if (confirm(`刪除「${b.title}」？書本會從所有班別移除，老師筆記都會刪除。`)) { await api(`/books/${b.id}`, { method: 'DELETE' }).catch((e) => alert(e.message)); load(); } };
+  const unassign = async (b) => { if (confirm(`把「${b.title}」從 ${cls.name} 移除？書本本身不會刪除。`)) { await setClassBook(cls.id, b.id, false).catch((e) => alert(e.message)); load(); } };
 
+  if (me === undefined) return <div className="library" />;
   return (
     <div className="library" onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)} onDrop={(e) => { e.preventDefault(); setDrag(false); handleFiles([...e.dataTransfer.files]); }}>
-      <header className="lib-head">
-        <div className="brand"><LuBookOpen /> 課堂電子書</div>
-        <h1>我的書櫃</h1>
-        <div className="spacer" />
-        <button className="btn primary" onClick={() => fileRef.current.click()}><LuUpload /> 上載電子書</button>
-        <button className="btn ghost" onClick={async () => { await signOutAll(); nav('/'); }}><LuLogOut /> 登出</button>
-        <input ref={fileRef} type="file" accept=".pdf,.epub,application/pdf,application/epub+zip" multiple hidden onChange={(e) => { handleFiles([...e.target.files]); e.target.value = ''; }} />
-      </header>
-      <h1 className="lib-title">書櫃</h1>
-      {books && books.length > 0 && <p className="lib-sub">{books.length} 本電子書</p>}
+      <AppNav active="library" me={me} />
+      <input ref={fileRef} type="file" accept=".pdf,.epub,application/pdf,application/epub+zip" multiple hidden onChange={(e) => { handleFiles([...e.target.files]); e.target.value = ''; }} />
+      <div className="page-head">
+        <div>
+          <h1 className="lib-title">{cls ? cls.name : '我的班別'}</h1>
+          {cls && <p className="lib-sub">{shelf.length} 本電子書{CLASSES && cls.teachers.length > 0 && <> · 老師：{cls.teachers.join('、')}</>}</p>}
+        </div>
+        {cls && (
+          <div className="head-actions">
+            <button className="btn" onClick={() => nav('/records?c=' + cls.id)}><LuHistory /> 課堂記錄</button>
+            <button className="btn primary" onClick={() => fileRef.current.click()}><LuUpload /> 上載電子書</button>
+          </div>
+        )}
+      </div>
+
+      {classes && classes.length > 1 && (
+        <div className="class-tabs" role="tablist" aria-label="班別">
+          {classes.map((c) => (
+            <button key={c.id} role="tab" aria-selected={c.id === cls?.id} className={'class-tab' + (c.id === cls?.id ? ' on' : '')} onClick={() => setSel(c.id)}>
+              {c.name}
+              {Object.keys(c.live || {}).length > 0 && <i className="live-dot" title="上課中" />}
+            </button>
+          ))}
+        </div>
+      )}
+
       {err && <p className="error pad">{err}</p>}
       {uploads.map((u) => (
         <div key={u.id} className="upload-row"><span>{u.name}</span><div className="progress"><i style={{ width: u.p * 100 + '%' }} /></div><span className="muted">{u.step || Math.round(u.p * 100) + '%'}</span></div>
       ))}
-      {books && books.length === 0 && !uploads.length && (
+
+      {classes && classes.length === 0 && (
+        <div className="empty">
+          <LuUsers />
+          <h3>你還未被分配到任何班別</h3>
+          {me.isAdmin ? <><p>先在「管理」頁建立班別，並把自己加入為老師。</p><button className="btn primary" style={{ marginTop: 16 }} onClick={() => nav('/admin')}><LuShieldCheck /> 前往管理</button></>
+            : <p>請聯絡管理員把你加入班別。</p>}
+        </div>
+      )}
+      {cls && shelf.length === 0 && !uploads.length && (
         <div className="empty" onClick={() => fileRef.current.click()}>
           <LuUpload />
-          <h3>上載第一本電子書</h3>
-          <p>把出版社提供的 PDF 或 EPUB 檔案拖到這裏，或按此選擇檔案。</p>
+          <h3>{cls.name} 還沒有電子書</h3>
+          <p>把出版社提供的 PDF 或 EPUB 檔案拖到這裏，或按此選擇檔案。{me.isAdmin && CLASSES && ' 你也可以在「管理」頁把現有的書本加入這個班別。'}</p>
         </div>
       )}
+
       <div className={'shelf' + (drag ? ' drag' : '')}>
-        {books?.map((b) => (
-          <article key={b.id} className="book-card">
-            <div className="cover" onClick={() => nav(`/prep/${b.id}`)}>
-              {b.hasCover ? <img src={coverUrl(b)} alt="" /> : <div className="cover-ph"><span>{b.title}</span></div>}
-              <span className={'fmt ' + b.format}>{b.format.toUpperCase()}</span>
-              {b.live && <span className="live-tag"><LuRadio /> 上課中 {fmtCode(b.live)}</span>}
-            </div>
-            <div className="book-info">
-              <h3 title={b.title}>{b.title}</h3>
-              <div className="book-actions">
-                <button className="btn primary small" onClick={() => nav(`/teach/${b.id}`)}><LuRadio /> {b.live ? '返回課堂' : '開始上課'}</button>
-                <button className="btn small" onClick={() => nav(`/prep/${b.id}`)}><LuPencil /> 備課</button>
-                <div className="menu-wrap">
-                  <button className="icon-btn" onClick={(e) => { e.stopPropagation(); setMenu(menu === b.id ? null : b.id); }} aria-label="更多"><LuEllipsis /></button>
-                  {menu === b.id && (
-                    <div className="menu" onClick={(e) => e.stopPropagation()}>
-                      <button onClick={() => { setMenu(null); openRecs(b); }}><LuHistory /> 課堂記錄</button>
-                      <button onClick={() => { setMenu(null); rename(b); }}><LuPencil /> 重新命名</button>
-                      <button className="danger" onClick={() => { setMenu(null); remove(b); }}><LuTrash2 /> 刪除</button>
-                    </div>
-                  )}
+        {shelf.map((b) => {
+          const live = cls.live?.[b.id];
+          const q = `?c=${cls.id}`;
+          return (
+            <article key={b.id} className="book-card">
+              <div className="cover" onClick={() => nav(`/prep/${b.id}${q}`)}>
+                {b.hasCover ? <img src={coverUrl(b)} alt="" /> : <div className="cover-ph"><span>{b.title}</span></div>}
+                <span className={'fmt ' + b.format}>{b.format.toUpperCase()}</span>
+                {live && <span className="live-tag"><LuRadio /> 上課中 {fmtCode(live)}</span>}
+              </div>
+              <div className="book-info">
+                <h3 title={b.title}>{b.title}</h3>
+                <div className="book-actions">
+                  <button className="btn primary small" onClick={() => nav(`/teach/${b.id}${q}`)}><LuRadio /> {live ? '返回課堂' : '開始上課'}</button>
+                  <button className="btn small" onClick={() => nav(`/prep/${b.id}${q}`)}><LuPencil /> 備課</button>
+                  <div className="menu-wrap">
+                    <button className="icon-btn" onClick={(e) => { e.stopPropagation(); setMenu(menu === b.id ? null : b.id); }} aria-label="更多"><LuEllipsis /></button>
+                    {menu === b.id && (
+                      <div className="menu" onClick={(e) => e.stopPropagation()}>
+                        {canEdit(b) && <button onClick={() => { setMenu(null); rename(b); }}><LuPencil /> 重新命名</button>}
+                        {CLASSES && <button onClick={() => { setMenu(null); unassign(b); }}><LuCircleMinus /> 從這個班別移除</button>}
+                        {canEdit(b) && <button className="danger" onClick={() => { setMenu(null); remove(b); }}><LuTrash2 /> 刪除書本</button>}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
-            </div>
-          </article>
-        ))}
+            </article>
+          );
+        })}
       </div>
-
-      {recs && (
-        <div className="modal-bg" onClick={() => setRecs(null)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <button className="icon-btn close" onClick={() => setRecs(null)} aria-label="關閉"><LuX /></button>
-            <h2>課堂記錄</h2>
-            <p className="muted">{recs.book.title}</p>
-            {!recs.list ? <p className="muted">載入中…</p> : recs.list.length === 0 ? <p className="muted">還沒有課堂記錄。按「開始上課」後，老師的筆記會自動記錄。</p> : (
-              <ul className="rec-list">
-                {recs.list.map((r) => (
-                  <li key={r.id}>
-                    <div>
-                      <strong>{new Date(r.startedAt).toLocaleString('zh-HK', { dateStyle: 'medium', timeStyle: 'short' })}</strong>
-                      <span className="muted small">{r.endedAt ? `${Math.max(1, Math.round((r.endedAt - r.startedAt) / 60000))} 分鐘` : '進行中'} · {r.students} 位學生 · 代碼 {fmtCode(r.code)}</span>
-                    </div>
-                    <button className="btn small primary" onClick={() => nav(`/replay/${recs.book.id}/${r.id}`)}><LuPlay /> 重溫</button>
-                    {r.endedAt && <button className="icon-btn" title="刪除" onClick={async () => { if (confirm('刪除這個課堂記錄？')) { await api(`/books/${recs.book.id}/recordings/${r.id}`, { method: 'DELETE' }); openRecs(recs.book); } }}><LuTrash2 /></button>}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </div>
-      )}
     </div>
   );
 }

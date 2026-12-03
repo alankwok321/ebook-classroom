@@ -1,0 +1,25 @@
+// Classes / roles for the backends without accounts (the Node server and the offline demo):
+// one built-in "全部書本" class, the signed-in teacher acts as admin, records come from each book.
+import { api, auth } from './api.js';
+
+const NA = () => { throw new Error('這個版本不支援帳戶管理（請使用 Firebase 版本）'); };
+export async function getMe() { return auth.token ? { email: 'teacher', name: '老師', isAdmin: true, isTeacher: true, key: 'teacher' } : null; }
+export async function listClasses() {
+  const books = await api('/books');
+  return [{ id: 'all', name: '全部書本', teachers: [], books: books.map((b) => b.id), live: Object.fromEntries(books.filter((b) => b.live).map((b) => [b.id, b.live])) }];
+}
+export async function listAllBooks() { return Object.fromEntries((await api('/books')).map((b) => [b.id, b])); }
+export const saveClass = NA, deleteClass = NA, setClassTeacher = NA, setClassBook = NA, addTeacher = NA, removeTeacher = NA, setAdmin = NA;
+export async function listTeachers() { return []; }
+export async function listRecords() {
+  const books = await api('/books');
+  const out = [];
+  for (const b of books) {
+    const recs = await api(`/books/${b.id}/recordings`).catch(() => []);
+    for (const r of recs) out.push({ code: r.code, id: r.id, classId: 'all', className: '全部書本', bookId: b.id, bookTitle: b.title, teacherEmail: '', teacherName: '老師', startedAt: r.startedAt, endedAt: r.endedAt, students: r.students || 0, live: !r.endedAt });
+  }
+  return out.sort((a, b) => b.startedAt - a.startedAt);
+}
+export async function lessonStudents() { return []; }
+export async function deleteRecord(rec) { await api(`/books/${rec.bookId}/recordings/${rec.id || rec.code}`, { method: 'DELETE' }); }
+export const CLASSES = false;

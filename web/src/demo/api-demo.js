@@ -67,3 +67,4 @@ export class Live {
 export const LOGIN = 'password';
 export async function googleSignIn() { throw new Error('not available'); }
 export async function signOutAll() { auth.token = ''; }
+export * from '../legacy-classes.js';

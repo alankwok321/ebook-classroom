@@ -59,13 +59,17 @@ export const auth = {
 };
 export async function googleSignIn() {
   const cred = await signInWithPopup(fa, new GoogleAuthProvider());
+  const key = emailKey(cred.user.email);
   let ok = false;
-  try { ok = (await get(R('teacherEmails/' + emailKey(cred.user.email)))).val() === true; } catch {}
+  try { ok = (await get(R('teacherEmails/' + key))).val() === true; } catch {}
+  if (!ok) { try { ok = (await get(R('admins/' + key))).val() === true; } catch {} }
   if (!ok) { await signOut(fa); throw new Error(`${cred.user.email} 不是老師帳戶。請聯絡管理員加入。`); }
+  set(R('teacherNames/' + key), { name: cred.user.displayName || cred.user.email, email: cred.user.email.toLowerCase() }).catch(() => {});
   auth.token = cred.user.uid;
+  myRoles = null;
   return cred.user;
 }
-export async function signOutAll() { auth.token = ''; try { await signOut(fa); } catch {} }
+export async function signOutAll() { auth.token = ''; myRoles = null; try { await signOut(fa); } catch {} }
 
 // ---------------------------------------------------------------- "HTTP" API
 export async function api(path, { method = 'GET', body } = {}) {
@@ -92,8 +96,14 @@ export async function api(path, { method = 'GET', body } = {}) {
       if (!b) throw err(404, '找不到書本');
       const sub = parts[2];
       if (!sub && method === 'DELETE') {
-        if (b.live) await update(R(), { [`lessons/${b.live}/meta/endedAt`]: Date.now() });
-        await update(R(), { ['books/' + id]: null, ['annotations/' + id]: null });
+        const classes = (await get(R('classes'))).val() || {};
+        for (const [cid, c] of Object.entries(classes)) {
+          if (!c.books?.[id]) continue;
+          const u = { [`classes/${cid}/books/${id}`]: null, [`annotations/${cid}/${id}`]: null };
+          if (c.live?.[id]) { u[`lessons/${c.live[id]}/meta/endedAt`] = Date.now(); u[`classes/${cid}/live/${id}`] = null; }
+          await update(R(), u).catch((e) => console.warn('unassign', cid, e));
+        }
+        await update(R(), { ['books/' + id]: null });
         for (const p of [b.path, b.coverPath].filter(Boolean)) deleteFile(p);
         return { ok: true };
       }
@@ -127,8 +137,8 @@ export async function api(path, { method = 'GET', body } = {}) {
   }
 }
 
-export async function uploadBook(file, onProgress) {
-  await teacherUser();
+export async function uploadBook(file, onProgress, classId) {
+  const u = await teacherUser();
   const head = new Uint8Array(await file.slice(0, 5).arrayBuffer());
   const isPdf = String.fromCharCode(...head) === '%PDF-';
   const isZip = head[0] === 0x50 && head[1] === 0x4b;
@@ -136,8 +146,9 @@ export async function uploadBook(file, onProgress) {
   const format = isPdf ? 'pdf' : 'epub';
   const id = push(R('books')).key;
   const res = await uploadFile(`books/${id}.${format}`, file, { contentType: isPdf ? 'application/pdf' : 'application/epub+zip', onProgress });
-  const book = { title: file.name.replace(/\.(pdf|epub)$/i, '').slice(0, 120), format, size: file.size, createdAt: Date.now(), url: res.url, path: res.path };
+  const book = { title: file.name.replace(/\.(pdf|epub)$/i, '').slice(0, 120), format, size: file.size, createdAt: Date.now(), url: res.url, path: res.path, owner: emailKey(u.email) };
   await set(R('books/' + id), book);
+  if (classId) await set(R(`classes/${classId}/books/${id}`), true).catch((e) => console.warn('assign', e));
   return { ...bookMeta(id, book), createdAt: book.createdAt };
 }
 
@@ -191,11 +202,16 @@ export class Live {
   async openTeacher(m) {
     const u = await currentUser();
     if (!u || u.isAnonymous) { auth.token = ''; throw err(401, '請重新登入'); }
-    this.role = 'teacher'; this.bookId = m.bookId; this.uid = u.uid;
+    if (!m.classId) throw err(400, '請先在「我的班別」選擇班別，再開始上課或備課');
+    this.role = 'teacher'; this.bookId = m.bookId; this.classId = m.classId; this.uid = u.uid;
+    this.email = (u.email || '').toLowerCase(); this.teacherName = u.displayName || u.email;
     const b = (await get(R('books/' + m.bookId))).val();
     if (!b) throw err(404, '找不到書本');
-    const rawAnn = (await get(R('annotations/' + m.bookId))).val();
-    let code = b.live || null, meta = null;
+    const cls = (await get(R('classes/' + m.classId))).val();
+    if (!cls) throw err(404, '找不到班別');
+    this.className = cls.name;
+    const rawAnn = (await get(R(`annotations/${m.classId}/${m.bookId}`))).val();
+    let code = cls.live?.[m.bookId] || null, meta = null;
     if (code) { meta = (await get(R(`lessons/${code}/meta`))).val(); if (!meta || meta.endedAt) code = null; }
     if (m.live && !code) ({ code, meta } = await this.createLesson(m.bookId, rawAnn));
     let students = [];
@@ -207,18 +223,18 @@ export class Live {
       this.unsubs.push(onValue(R(`lessons/${code}/meta/endedAt`), (s) => { if (s.val() && !this.endedSelf) this.emit({ type: 'ended' }); }));
     } else code = null;
     this.ready = true;
-    this.emit({ type: 'opened', role: 'teacher', book: bookMeta(m.bookId, b), ticket: 'fb', annotations: toPages(rawAnn), live: !!code, code, sessionId: code, startedAt: meta?.startedAt, state: meta?.state || { page: 1, mode: 'free' }, students });
+    this.emit({ type: 'opened', role: 'teacher', className: cls.name, book: bookMeta(m.bookId, b), ticket: 'fb', annotations: toPages(rawAnn), live: !!code, code, sessionId: code, startedAt: meta?.startedAt, state: meta?.state || { page: 1, mode: 'free' }, students });
     const q = this.queue; this.queue = []; q.forEach((x) => this.send(x));
   }
   async createLesson(bookId, rawAnn) {
     let code;
     for (let i = 0; i < 20; i++) { code = String(100000 + Math.floor(Math.random() * 900000)); if (!(await get(R(`lessons/${code}/meta`))).exists()) break; }
-    const meta = { bookId, teacher: this.uid, startedAt: Date.now(), state: { page: 1, mode: 'follow' } };
+    const meta = { bookId, classId: this.classId, teacher: this.uid, teacherEmail: this.email, teacherName: this.teacherName, startedAt: Date.now(), state: { page: 1, mode: 'follow' } };
     await update(R(), {
       [`lessons/${code}/meta`]: meta,
       [`lessons/${code}/snapshot`]: rawAnn || null,
-      [`books/${bookId}/live`]: code,
-      [`bookLessons/${bookId}/${code}`]: { startedAt: meta.startedAt, students: 0 },
+      [`classes/${this.classId}/live/${bookId}`]: code,
+      [`classLessons/${this.classId}/${code}`]: { bookId, startedAt: meta.startedAt, teacherEmail: this.email, teacherName: this.teacherName, students: 0 },
     });
     return { code, meta };
   }
@@ -232,7 +248,7 @@ export class Live {
     this.spBuf.clear();
   }
   async teacherSend(m) {
-    const A = `annotations/${this.bookId}`;
+    const A = `annotations/${this.classId}/${this.bookId}`;
     if (DRAW.has(m.type)) {
       if (m.type === 'sb') { this.strokes.set(m.stroke.id, { page: m.page, ...m.stroke, pts: [...m.stroke.pts] }); this.event(m); return; }
       if (m.type === 'sp') {
@@ -267,9 +283,9 @@ export class Live {
       await this.event({ type: 'ended' });
       await update(R(), {
         [`${L}/meta/endedAt`]: Date.now(),
-        [`books/${this.bookId}/live`]: null,
-        [`bookLessons/${this.bookId}/${this.code}/endedAt`]: Date.now(),
-        [`bookLessons/${this.bookId}/${this.code}/students`]: (this.studentsNow || []).length,
+        [`classes/${this.classId}/live/${this.bookId}`]: null,
+        [`classLessons/${this.classId}/${this.code}/endedAt`]: Date.now(),
+        [`classLessons/${this.classId}/${this.code}/students`]: (this.studentsNow || []).length,
       }).catch(console.warn);
       this.emit({ type: 'ended' });
     }
@@ -287,7 +303,7 @@ export class Live {
     const evRef = R(`lessons/${code}/events`);
     let lastKey = null;
     (await get(query(evRef, orderByKey(), limitToLast(1)))).forEach((c) => { lastKey = c.key; });
-    const rawAnn = (await get(R('annotations/' + meta.bookId))).val();
+    const rawAnn = (await get(R(meta.classId ? `annotations/${meta.classId}/${meta.bookId}` : 'annotations/' + meta.bookId))).val();
     this.studentRef = R(`lessons/${code}/students/${u.uid}`);
     await set(this.studentRef, { name: this.name, page: meta.state?.page || 1, hand: false, online: true, joinedAt: Date.now() });
     this.markOnline();
@@ -323,3 +339,87 @@ export class Live {
     if (this.studentRef) update(this.studentRef, { online: false }).catch(() => {});
   }
 }
+
+// ---------------------------------------------------------------- roles, classes, records
+let myRoles = null;
+export async function getMe() {
+  const u = await currentUser();
+  if (!u || u.isAnonymous) return null;
+  if (myRoles && myRoles.uid === u.uid) return myRoles;
+  const key = emailKey(u.email);
+  const [a, t] = await Promise.all([get(R('admins/' + key)).then((s) => s.val() === true).catch(() => false), get(R('teacherEmails/' + key)).then((s) => s.val() === true).catch(() => false)]);
+  myRoles = { uid: u.uid, key, email: (u.email || '').toLowerCase(), name: u.displayName || u.email, photo: u.photoURL || '', isAdmin: a, isTeacher: a || t };
+  return myRoles;
+}
+const keyToEmail = (k) => k.replace(/,/g, '.');
+const needAdmin = async () => { const me = await getMe(); if (!me?.isAdmin) throw err(403, '只限管理員'); return me; };
+const wrap = (fn) => async (...a) => { try { return await fn(...a); } catch (e) { if (e.status) throw e; if (/permission/i.test(e.message || '')) throw err(403, '沒有權限'); throw err(500, e.message || '發生錯誤'); } };
+
+export const listClasses = wrap(async ({ all = false } = {}) => {
+  const me = await getMe(); if (!me?.isTeacher) throw err(401, '請先登入');
+  const raw = (await get(R('classes'))).val() || {};
+  return Object.entries(raw).map(([id, c]) => ({ id, name: c.name || '未命名班別', createdAt: c.createdAt || 0, teachers: Object.keys(c.teachers || {}).map(keyToEmail), books: Object.keys(c.books || {}), live: c.live || {} }))
+    .filter((c) => (all && me.isAdmin) || c.teachers.includes(me.email))
+    .sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'));
+});
+export const listAllBooks = wrap(async () => {
+  const me = await getMe(); if (!me?.isTeacher) throw err(401, '請先登入');
+  const all = (await get(R('books'))).val() || {};
+  return Object.fromEntries(Object.entries(all).map(([id, b]) => [id, { ...bookMeta(id, b), createdAt: b.createdAt, hasCover: !!b.coverUrl, coverUrl: b.coverUrl || '', owner: b.owner ? keyToEmail(b.owner) : '' }]));
+});
+export const saveClass = wrap(async (id, { name }) => {
+  await needAdmin();
+  const cid = id || push(R('classes')).key;
+  if (id) await update(R('classes/' + cid), { name: String(name).slice(0, 60) });
+  else await set(R('classes/' + cid), { name: String(name).slice(0, 60), createdAt: Date.now() });
+  return cid;
+});
+export const deleteClass = wrap(async (id) => { await needAdmin(); await update(R(), { ['classes/' + id]: null, ['annotations/' + id]: null }); });
+export const setClassTeacher = wrap(async (classId, email, on) => { await needAdmin(); await set(R(`classes/${classId}/teachers/${emailKey(email)}`), on ? true : null); });
+export const setClassBook = wrap(async (classId, bookId, on) => { await set(R(`classes/${classId}/books/${bookId}`), on ? true : null); });
+
+export const listTeachers = wrap(async () => {
+  await needAdmin();
+  const [t, a, n] = await Promise.all(['teacherEmails', 'admins', 'teacherNames'].map((p) => get(R(p)).then((s) => s.val() || {})));
+  const keys = [...new Set([...Object.keys(t), ...Object.keys(a)])];
+  return keys.map((k) => ({ email: keyToEmail(k), name: n[k]?.name || '', isAdmin: a[k] === true, isTeacher: t[k] === true || a[k] === true, signedIn: !!n[k] })).sort((x, y) => x.email.localeCompare(y.email));
+});
+const validEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+export const addTeacher = wrap(async (email, { admin = false } = {}) => {
+  await needAdmin();
+  const e = String(email || '').trim().toLowerCase(); if (!validEmail(e)) throw err(400, '電郵格式不正確');
+  const u = { ['teacherEmails/' + emailKey(e)]: true }; if (admin) u['admins/' + emailKey(e)] = true;
+  await update(R(), u);
+});
+export const removeTeacher = wrap(async (email) => {
+  const me = await needAdmin(); const k = emailKey(email);
+  if (k === me.key) throw err(400, '不能移除自己');
+  const classes = (await get(R('classes'))).val() || {};
+  const u = { ['teacherEmails/' + k]: null, ['admins/' + k]: null };
+  for (const cid of Object.keys(classes)) if (classes[cid].teachers?.[k]) u[`classes/${cid}/teachers/${k}`] = null;
+  await update(R(), u);
+});
+export const setAdmin = wrap(async (email, on) => {
+  const me = await needAdmin(); const k = emailKey(email);
+  if (k === me.key && !on) throw err(400, '不能取消自己的管理員身份');
+  await update(R(), { ['admins/' + k]: on ? true : null, ['teacherEmails/' + k]: true });
+});
+
+export const listRecords = wrap(async () => {
+  const me = await getMe(); if (!me?.isTeacher) throw err(401, '請先登入');
+  const classes = await listClasses({ all: true });
+  const books = await listAllBooks();
+  const out = [];
+  await Promise.all(classes.map(async (c) => {
+    const recs = (await get(R('classLessons/' + c.id)).catch(() => null))?.val() || {};
+    for (const [code, r] of Object.entries(recs)) out.push({ code, classId: c.id, className: c.name, bookId: r.bookId, bookTitle: books[r.bookId]?.title || '（已刪除的書本）', teacherEmail: r.teacherEmail || '', teacherName: r.teacherName || r.teacherEmail || '', startedAt: r.startedAt, endedAt: r.endedAt || null, students: r.students || 0, live: !r.endedAt && c.live?.[r.bookId] === code });
+  }));
+  return out.sort((a, b) => b.startedAt - a.startedAt);
+});
+export const lessonStudents = wrap(async (code) => {
+  await getMe();
+  const s = (await get(R(`lessons/${code}/students`))).val() || {};
+  return Object.values(s).map((x) => ({ name: x.name || '學生', joinedAt: x.joinedAt || 0, page: x.page || 1, online: !!x.online })).sort((a, b) => a.joinedAt - b.joinedAt);
+});
+export const deleteRecord = wrap(async (rec) => { await update(R(), { ['lessons/' + rec.code]: null, [`classLessons/${rec.classId}/${rec.code}`]: null }); });
+export const CLASSES = true;

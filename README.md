@@ -29,6 +29,15 @@
 - 加入另一位老師：(1) Firebase 控制台 → Realtime Database → `teacherEmails` 加一項，鍵是電郵（把 `.` 換成 `,`），值是 `true`；(2) 在 `storage.rules` 的電郵名單加入同一個電郵，然後在 Firebase 控制台 → Storage → 規則發布
 - 建置：`npm run vercel-build`（`--firebase` 會把 `web/src/api.js` 換成 `web/src/firebase/api-firebase.js`）
 
+
+### 角色、班別和課堂記錄
+
+- **管理員**（`admins`）：在「管理」頁新增或移除老師、設定管理員、建立班別，並把老師和書本分配到班別；可以看到所有班別和課堂記錄。
+- **老師**（`teacherEmails`）：「我的班別」只顯示被分配的班別；可以在這些班別上載書本、備課、上課，並查看這些班別的課堂記錄。老師筆記按班別分開保存。
+- **課堂記錄**：每節課的日期、班別、書本、老師、時長和出席學生，可以重溫或刪除。
+- 第一位管理員要在 Firebase 控制台 → Realtime Database 的 `admins` 下加入（鍵是電郵，把 `.` 換成 `,`，值是 `true`）；之後都可以在「管理」頁操作。
+- 上載書本檔案的權限由 `storage.rules` 的電郵名單控制。新增可以上載的老師時，要把電郵加到名單並在 Firebase 控制台發布。
+
 `server/` 內的 Node 伺服器版本仍然可以照下面的方法部署到 Google Cloud Run。
 
 ## 互動示範（Vercel）
