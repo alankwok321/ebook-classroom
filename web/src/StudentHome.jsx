@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { LuBookOpen, LuPlay, LuRadio, LuPlus, LuLogOut, LuArrowRight } from 'react-icons/lu';
-import { myStudentClasses, watchClassLive, leaveClass, bookTitle } from './api.js';
+import { myStudentClasses, watchClassLive, leaveClass, bookTitle, currentAccount, signOutAll } from './api.js';
 import { nav } from './router.js';
 
 const dayKey = (t) => new Date(t).toLocaleDateString('zh-HK', { month: 'long', day: 'numeric', weekday: 'short' });
@@ -13,6 +13,9 @@ export function StudentHome() {
   const [live, setLive] = useState({});
   const [titles, setTitles] = useState({});
   const [err, setErr] = useState('');
+  const [acct, setAcct] = useState(null);
+  useEffect(() => { currentAccount().then(setAcct).catch(() => {}); }, []);
+  const logout = async () => { await signOutAll(); try { localStorage.removeItem('ebook.sclass'); } catch {} nav('/join'); };
 
   const load = () => myStudentClasses().then((c) => { setClasses(c); if (!c.length) nav('/join'); }).catch((e) => setErr(e.message));
   useEffect(() => { load(); }, []);
@@ -42,8 +45,14 @@ export function StudentHome() {
       <header className="lib-head app-nav">
         <div className="brand"><LuBookOpen /> <span className="brand-name">課堂電子書</span></div>
         <div className="spacer" />
-        {cls && <span className="me-chip"><span className="avatar sm">{cls.myName.slice(0, 1)}</span><span className="me-name">{cls.myName}</span></span>}
+        {cls && (
+          <span className="me-chip" title={acct?.email || ''}>
+            {acct?.photo ? <img className="avatar sm" src={acct.photo} alt="" referrerPolicy="no-referrer" /> : <span className="avatar sm">{cls.myName.slice(0, 1)}</span>}
+            <span className="me-name">{cls.myName}</span>
+          </span>
+        )}
         <button className="btn ghost" onClick={() => nav('/join')}><LuPlus /> <span className="hide-sm">加入班別</span></button>
+        <button className="btn ghost" onClick={logout}><LuLogOut /> <span className="hide-sm">登出</span></button>
       </header>
 
       <div className="page-head">

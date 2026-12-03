@@ -23,7 +23,7 @@
 網址：https://ebook-classroom.vercel.app（互動示範在 `/demo/`）
 
 - **Firebase Realtime Database**（專案 `ebook-classroom`，新加坡）：書櫃、老師筆記、上課狀態、學生名單、課堂記錄
-- **Firebase Authentication**：老師用 Google 帳戶登入（只限 `teacherEmails` 名單內的電郵），學生以匿名身份加入
+- **Firebase Authentication**：老師和學生都用 Google 帳戶登入。老師只限 `teacherEmails` / `admins` 名單內的電郵；學生用任何 Google 帳戶（通常是學校帳戶），名單會顯示學生的電郵。資料庫規則只接受以 Google 登入的學生加入班別。
 - **Firebase Storage**：書本檔案和封面，由老師的瀏覽器直接上載（規則：`storage.rules`）；下載經 `/fbs/*`（Vercel 轉發到 Firebase Storage），所以不用設定 CORS
 - 安全規則：`database.rules.json`
 - 加入另一位老師：(1) Firebase 控制台 → Realtime Database → `teacherEmails` 加一項，鍵是電郵（把 `.` 換成 `,`），值是 `true`；(2) 在 `storage.rules` 的電郵名單加入同一個電郵，然後在 Firebase 控制台 → Storage → 規則發布
@@ -34,10 +34,10 @@
 
 - **管理員**（`admins`）：在「管理」頁新增或移除老師、設定管理員、建立班別，並把老師和書本分配到班別；可以看到所有班別和課堂記錄。
 - **老師**（`teacherEmails`）：「我的班別」只顯示被分配的班別；可以在這些班別上載書本、備課、上課，並查看這些班別的課堂記錄。老師筆記按班別分開保存。
-- **學生加入班別**：每個班別有固定的 6 位數「班別代碼」。學生只需在首頁輸入一次（連同姓名）就會成為班別成員；之後在「我的班別」會自動看到老師正在上的課堂（「進入課堂」），以及這個班別所有已完成的課堂（「重溫」）。老師可以在班別頁查看學生名單、移出學生，或更換代碼。只有班別成員和該班老師可以開啟課堂和課堂記錄（資料庫規則）。
+- **學生加入班別**：每個班別有固定的 6 位數「班別代碼」。學生在首頁選「學生」，先用 Google 帳戶登入，再輸入一次班別代碼（姓名會自動帶入 Google 名稱，可以修改）就會成為班別成員；之後在「我的班別」會自動看到老師正在上的課堂（「進入課堂」），以及這個班別所有已完成的課堂（「重溫」）。老師可以在班別頁查看學生名單、移出學生，或更換代碼。只有班別成員和該班老師可以開啟課堂和課堂記錄（資料庫規則）。
 - **課堂記錄**：每節課的日期、班別、書本、老師、時長和出席學生，可以重溫或刪除。
 - 第一位管理員要在 Firebase 控制台 → Realtime Database 的 `admins` 下加入（鍵是電郵，把 `.` 換成 `,`，值是 `true`）；之後都可以在「管理」頁操作。
-- 上載書本檔案：任何已驗證的 Google 帳戶都可以上載檔案到 Storage（學生的匿名登入不行），但只有老師和管理員可以把書本加入 App（由資料庫規則控制）。規則在 `storage.rules`。
+- 上載書本檔案：任何已驗證的 Google 帳戶都可以上載檔案到 Storage，但只有老師和管理員可以把書本加入 App（由資料庫規則控制）。規則在 `storage.rules`。
 
 `server/` 內的 Node 伺服器版本仍然可以照下面的方法部署到 Google Cloud Run。
 
@@ -135,3 +135,5 @@ scripts/build.mjs    esbuild 打包
 - 流動版面 EPUB 的頁數，取決於每部裝置都有相同字型（iPad 和 Mac 都是蘋方），所以不同作業系統之間頁數可能有少許差異。
 - 未有 QR Code 加入課堂、學生筆記雲端備份、匯出附筆記的 PDF；這些功能都可以在現有架構上加入。
 - 出版社電子書如果有 DRM 加密，需要先向出版社取得沒有加密的檔案或授權。
+
+> 學校使用 Google Workspace for Education 時，18 歲以下的學生帳戶可能需要學校的 Workspace 管理員在「API 控制項」內允許這個應用程式（`ebook-classroom.firebaseapp.com`），學生才能登入。

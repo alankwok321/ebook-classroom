@@ -3,7 +3,7 @@
 //  - Firebase Auth: Google sign-in for teachers (allow-listed by email), anonymous sign-in for students
 //  - Firebase Storage: the book files and covers (uploaded straight from the teacher's browser)
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
-import { getAuth, onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signInAnonymously, signOut } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
+import { getAuth, onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signOut } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
 import { getDatabase, ref, get, set, update, push, remove, onValue, onChildAdded, query, orderByKey, startAfter, limitToLast, onDisconnect } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js';
 import { firebaseConfig } from './config.js';
 import { uploadFile, deleteFile, sameOrigin } from './blob.js';
@@ -22,7 +22,12 @@ async function teacherUser() {
   if (!u || u.isAnonymous) { auth.token = ''; throw err(401, '請先登入'); }
   return u;
 }
-async function anyUser() { const u = await currentUser(); return u || (await signInAnonymously(fa)).user; }
+// everyone (teachers and students) signs in with Google; anonymous sign-in is not used
+async function anyUser() {
+  const u = await currentUser();
+  if (!u || u.isAnonymous) throw err(401, '請先用 Google 帳戶登入', 'signin');
+  return u;
+}
 
 // ---- stroke encoding: points as a compact string ("x,y;x,y") ----
 const encPts = (pts) => (pts || []).map(([x, y]) => `${+x.toFixed(4)},${+y.toFixed(4)}`).join(';');
@@ -58,7 +63,8 @@ export const auth = {
   set token(v) { try { v ? localStorage.setItem('ebook.token', v) : localStorage.removeItem('ebook.token'); } catch {} },
 };
 export async function googleSignIn() {
-  const cred = await signInWithPopup(fa, new GoogleAuthProvider());
+  const gp = new GoogleAuthProvider(); gp.setCustomParameters({ prompt: 'select_account' });
+  const cred = await signInWithPopup(fa, gp);
   const key = emailKey(cred.user.email);
   let ok = false;
   try { ok = (await get(R('teacherEmails/' + key))).val() === true; } catch {}
@@ -69,6 +75,16 @@ export async function googleSignIn() {
   myRoles = null;
   return cred.user;
 }
+export async function studentSignIn() {
+  const p = new GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' });
+  const cred = await signInWithPopup(fa, p);
+  return { name: cred.user.displayName || '', email: (cred.user.email || '').toLowerCase(), photo: cred.user.photoURL || '' };
+}
+export async function currentAccount() {
+  const u = await currentUser();
+  return u && !u.isAnonymous ? { uid: u.uid, name: u.displayName || '', email: (u.email || '').toLowerCase(), photo: u.photoURL || '' } : null;
+}
+export const STUDENT_GOOGLE = true;
 export async function signOutAll() { auth.token = ''; myRoles = null; try { await signOut(fa); } catch {} }
 
 // ---------------------------------------------------------------- "HTTP" API
@@ -310,7 +326,7 @@ export class Live {
     (await get(query(evRef, orderByKey(), limitToLast(1)))).forEach((c) => { lastKey = c.key; });
     const rawAnn = (await get(R(meta.classId ? `annotations/${meta.classId}/${meta.bookId}` : 'annotations/' + meta.bookId))).val();
     this.studentRef = R(`lessons/${code}/students/${u.uid}`);
-    await set(this.studentRef, { name: this.name, page: meta.state?.page || 1, hand: false, online: true, joinedAt: Date.now() });
+    await set(this.studentRef, { name: this.name, email: (u.email || '').toLowerCase(), page: meta.state?.page || 1, hand: false, online: true, joinedAt: Date.now() });
     this.markOnline();
     this.ready = true;
     this.emit({ type: 'opened', role: 'student', book: bookMeta(meta.bookId, b), ticket: 'fb', annotations: toPages(rawAnn), live: true, code, sessionId: code, startedAt: meta.startedAt, state: meta.state || { page: 1, mode: 'follow' }, me: { id: u.uid, name: this.name } });
@@ -364,7 +380,7 @@ export const listClasses = wrap(async ({ all = false } = {}) => {
   const me = await getMe(); if (!me?.isTeacher) throw err(401, '請先登入');
   const raw = (await get(R('classes'))).val() || {};
   return Object.entries(raw).map(([id, c]) => ({ id, name: c.name || '未命名班別', createdAt: c.createdAt || 0, teachers: Object.keys(c.teachers || {}).map(keyToEmail), books: Object.keys(c.books || {}), live: c.live || {}, joinCode: c.joinCode || '',
-      students: Object.entries(c.students || {}).map(([uid, s]) => ({ uid, name: s.name || '學生', joinedAt: s.joinedAt || 0 })).sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant')) }))
+      students: Object.entries(c.students || {}).map(([uid, s]) => ({ uid, name: s.name || '學生', email: s.email || '', joinedAt: s.joinedAt || 0 })).sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant')) }))
     .filter((c) => (all && me.isAdmin) || c.teachers.includes(me.email))
     .sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'));
 });
@@ -456,24 +472,24 @@ export const CLASSES = true;
 export const CLASS_CODES = true;
 export const joinClass = wrap(async (code, name) => {
   const c = String(code || '').replace(/\D/g, '');
-  const nm = String(name || '').trim().slice(0, 30);
   if (c.length !== 6) throw err(400, '請輸入 6 位數字的班別代碼');
-  if (!nm) throw err(400, '請輸入你的姓名');
   const u = await anyUser();
+  const nm = String(name || u.displayName || '').trim().slice(0, 30);
+  if (!nm) throw err(400, '請輸入你的姓名');
   let cid = null;
   try { cid = (await get(R('classCodes/' + c))).val(); } catch {}
   if (!cid) throw err(404, '找不到這個班別代碼，請向老師確認');
-  await set(R(`classes/${cid}/students/${u.uid}`), { name: nm, code: c, joinedAt: Date.now() });
+  await set(R(`classes/${cid}/students/${u.uid}`), { name: nm, email: (u.email || '').toLowerCase(), code: c, joinedAt: Date.now() });
   await set(R(`studentClasses/${u.uid}/${cid}`), true);
   try { localStorage.setItem('ebook.name', nm); } catch {}
   return cid;
 });
 export async function hasStudentClasses() {
-  const u = await currentUser(); if (!u) return false;
+  const u = await currentUser(); if (!u || u.isAnonymous) return false;
   try { return (await get(R('studentClasses/' + u.uid))).exists(); } catch { return false; }
 }
 export const myStudentClasses = wrap(async () => {
-  const u = await currentUser(); if (!u) return [];
+  const u = await currentUser(); if (!u || u.isAnonymous) return [];
   const ids = Object.keys((await get(R('studentClasses/' + u.uid))).val() || {});
   const out = [];
   for (const cid of ids) {

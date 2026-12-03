@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { LuBookOpen, LuGraduationCap, LuUserRound, LuArrowRight } from 'react-icons/lu';
-import { api, auth, LOGIN, googleSignIn, signOutAll, CLASS_CODES, joinClass, hasStudentClasses } from './api.js';
+import { api, auth, LOGIN, googleSignIn, signOutAll, CLASS_CODES, joinClass, hasStudentClasses, STUDENT_GOOGLE, studentSignIn, currentAccount } from './api.js';
 import { nav } from './router.js';
 
 export function Home({ code: initialCode }) {
@@ -12,7 +12,27 @@ export function Home({ code: initialCode }) {
   const [busy, setBusy] = useState(false);
 
   const [joined, setJoined] = useState(false);
-  useEffect(() => { if (CLASS_CODES) hasStudentClasses().then(setJoined); }, []);
+  const [acct, setAcct] = useState(null);
+  const [acctReady, setAcctReady] = useState(!STUDENT_GOOGLE);
+  const refreshAcct = async () => {
+    if (STUDENT_GOOGLE) {
+      const a = await currentAccount();
+      setAcct(a); setAcctReady(true);
+      if (a) setName((n) => n || a.name);
+    }
+    if (CLASS_CODES) setJoined(await hasStudentClasses());
+  };
+  useEffect(() => { refreshAcct(); }, []);
+  const studentGoogle = async () => {
+    setMsg(''); setBusy(true);
+    try {
+      const a = await studentSignIn();
+      if (a?.name) setName(a.name);
+      await refreshAcct();
+    } catch (err) { setMsg(/popup-closed|cancelled/.test(err.code || err.message) ? '' : err.message); }
+    finally { setBusy(false); }
+  };
+  const studentOut = async () => { await signOutAll(); setAcct(null); setJoined(false); setName(''); };
   const join = async (e) => {
     e.preventDefault(); setMsg('');
     if (CLASS_CODES) {
@@ -59,8 +79,24 @@ export function Home({ code: initialCode }) {
           <button className={tab === 'student' ? 'on' : ''} onClick={() => { setTab('student'); setMsg(''); }}><LuUserRound /> 學生</button>
           <button className={tab === 'teacher' ? 'on' : ''} onClick={() => { setTab('teacher'); setMsg(''); }}><LuGraduationCap /> 老師</button>
         </div>
-        {tab === 'student' ? (
+        {tab === 'student' && STUDENT_GOOGLE && !acct ? (
+          <div className="form">
+            <p className="muted">學生請先用學校的 Google 帳戶登入，然後輸入老師給你的班別代碼。</p>
+            {msg && <p className="error">{msg}</p>}
+            <button className="btn primary wide" onClick={studentGoogle} disabled={busy || !acctReady}>
+              <GoogleG /> 使用 Google 帳戶登入
+            </button>
+            {code && <p className="muted small center">登入後會用班別代碼 {code} 加入班別。</p>}
+          </div>
+        ) : tab === 'student' ? (
           <form onSubmit={join}>
+            {STUDENT_GOOGLE && acct && (
+              <div className="acct-row">
+                {acct.photo ? <img src={acct.photo} alt="" referrerPolicy="no-referrer" /> : <span className="acct-ph">{(acct.name || acct.email || '?').slice(0, 1)}</span>}
+                <div><b>{acct.name || '學生'}</b><span>{acct.email}</span></div>
+                <button type="button" className="btn small ghost" onClick={studentOut}>登出</button>
+              </div>
+            )}
             {CLASS_CODES && joined && (
               <button type="button" className="btn wide" onClick={() => nav('/student')}>進入我的班別 <LuArrowRight /></button>
             )}
@@ -84,7 +120,7 @@ export function Home({ code: initialCode }) {
             <p className="muted">老師請用學校或已登記的 Google 帳戶登入。</p>
             {msg && <p className="error">{msg}</p>}
             <button className="btn primary wide" onClick={google} disabled={busy}>
-              <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.7-.4-3.9z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.7-.4-3.9z"/></svg>
+              <GoogleG />
               使用 Google 帳戶登入
             </button>
           </div>
@@ -98,5 +134,11 @@ export function Home({ code: initialCode }) {
         )}
       </section>
     </div>
+  );
+}
+
+function GoogleG() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.7-.4-3.9z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.7-.4-3.9z"/></svg>
   );
 }

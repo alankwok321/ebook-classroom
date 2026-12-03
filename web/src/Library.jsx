@@ -159,7 +159,7 @@ export function Library() {
                 {cls.students.map((s) => (
                   <li key={s.uid}>
                     <span className="avatar sm">{s.name.slice(0, 1)}</span>
-                    <div><strong>{s.name}</strong><span className="muted small">{s.joinedAt ? '加入於 ' + new Date(s.joinedAt).toLocaleDateString('zh-HK') : ''}</span></div>
+                    <div><strong>{s.name}</strong><span className="muted small">{[s.email, s.joinedAt ? '加入於 ' + new Date(s.joinedAt).toLocaleDateString('zh-HK') : ''].filter(Boolean).join(' · ')}</span></div>
                     <button className="icon-btn danger" title="移出班別" aria-label={'移出 ' + s.name} onClick={async () => { if (confirm(`把 ${s.name} 移出 ${cls.name}？`)) { try { await removeStudent(cls.id, s.uid); await load(); } catch (e) { alert(e.message); } } }}><LuTrash2 /></button>
                   </li>
                 ))}

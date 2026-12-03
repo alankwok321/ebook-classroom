@@ -29,3 +29,6 @@ export async function hasStudentClasses() { return false; }
 export async function myStudentClasses() { return []; }
 export function watchClassLive() { return () => {}; }
 export async function bookTitle() { return ''; }
+export const STUDENT_GOOGLE = false;
+export async function studentSignIn() { NA(); }
+export async function currentAccount() { return null; }
