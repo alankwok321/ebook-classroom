@@ -85,6 +85,23 @@ export async function currentAccount() {
   return u && !u.isAnonymous ? { uid: u.uid, name: u.displayName || '', email: (u.email || '').toLowerCase(), photo: u.photoURL || '' } : null;
 }
 export const STUDENT_GOOGLE = true;
+// one sign-in for everyone: teachers/admins (by the teacher and admin lists) go to their classes, everyone else is a student
+export const UNIFIED_LOGIN = true;
+async function roleOf() {
+  myRoles = null;
+  const me = await getMe(); if (!me) return null;
+  if (me.isTeacher) {
+    set(R('teacherNames/' + me.key), { name: me.name, email: me.email }).catch(() => {});
+    auth.token = me.uid;
+  } else auth.token = '';
+  return { ...me, role: me.isTeacher ? 'teacher' : 'student' };
+}
+export async function signIn() {
+  const gp = new GoogleAuthProvider(); gp.setCustomParameters({ prompt: 'select_account' });
+  await signInWithPopup(fa, gp);
+  return roleOf();
+}
+export async function whoAmI() { return roleOf(); }
 export async function signOutAll() { auth.token = ''; myRoles = null; try { await signOut(fa); } catch {} }
 
 // ---------------------------------------------------------------- "HTTP" API

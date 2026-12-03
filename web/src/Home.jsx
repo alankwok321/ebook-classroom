@@ -1,9 +1,97 @@
 import React, { useEffect, useState } from 'react';
 import { LuBookOpen, LuGraduationCap, LuUserRound, LuArrowRight } from 'react-icons/lu';
-import { api, auth, LOGIN, googleSignIn, signOutAll, CLASS_CODES, joinClass, hasStudentClasses, STUDENT_GOOGLE, studentSignIn, currentAccount } from './api.js';
+import { api, auth, LOGIN, googleSignIn, signOutAll, CLASS_CODES, joinClass, hasStudentClasses, STUDENT_GOOGLE, studentSignIn, currentAccount, UNIFIED_LOGIN, signIn, whoAmI } from './api.js';
 import { nav } from './router.js';
 
 export function Home({ code: initialCode }) {
+  if (UNIFIED_LOGIN) return <OneLogin initialCode={initialCode} />;
+  return <TwoTabHome initialCode={initialCode} />;
+}
+
+function Hero() {
+  return (
+    <section className="hero">
+      <div className="brand"><LuBookOpen /> 課堂電子書</div>
+      <h1>同一頁，<br />一起學。</h1>
+      <p>老師翻頁，全班同步；老師的筆記即時出現在每位學生的 iPad 上，課後還可以重溫。</p>
+      <ul className="hero-points">
+        <li>支援出版社 PDF 及 EPUB 電子書</li>
+        <li>鎖定 · 跟隨 · 自由閱讀 三種同步模式</li>
+        <li>Apple Pencil 書寫、螢光筆、雷射筆</li>
+      </ul>
+    </section>
+  );
+}
+
+// One Google sign-in for everyone. Teachers and admins (on the teacher/admin lists) go to their classes;
+// everyone else is a student and joins a class with its class code.
+function OneLogin({ initialCode }) {
+  const [me, setMe] = useState(undefined); // undefined = checking, null = signed out
+  const [code, setCode] = useState(initialCode || '');
+  const [name, setName] = useState('');
+  const [joined, setJoined] = useState(false);
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+  const route = async (m, auto) => {
+    setMe(m); if (!m) return;
+    setName((n) => n || m.name || '');
+    const j = await hasStudentClasses(); setJoined(j);
+    if (initialCode) return; // came from a class link: stay to join
+    if (m.role === 'teacher') nav('/library');
+    else if (j) nav('/student');
+    else if (!auto) setMsg('');
+  };
+  useEffect(() => { whoAmI().then((m) => route(m, true)).catch(() => setMe(null)); }, []);
+  const login = async () => {
+    setMsg(''); setBusy(true);
+    try { await route(await signIn(), false); }
+    catch (err) { setMsg(/popup-closed|cancelled/.test(err.code || err.message) ? '' : err.message); }
+    finally { setBusy(false); }
+  };
+  const logout = async () => { await signOutAll(); setMe(null); setJoined(false); setName(''); setMsg(''); };
+  const join = async (e) => {
+    e.preventDefault(); setMsg(''); setBusy(true);
+    try { await joinClass(code, name); nav('/student'); } catch (err) { setMsg(err.message); } finally { setBusy(false); }
+  };
+  return (
+    <div className="home">
+      <Hero />
+      <section className="login-card">
+        {me === undefined ? <p className="muted center pad">載入中…</p> : !me ? (
+          <div className="form one-login">
+            <h2>登入</h2>
+            <p className="muted">老師和學生都用學校的 Google 帳戶登入。{code ? ` 登入後會用班別代碼 ${code} 加入班別。` : ''}</p>
+            {msg && <p className="error">{msg}</p>}
+            <button className="btn primary wide" onClick={login} disabled={busy}><GoogleG /> 使用 Google 帳戶登入</button>
+          </div>
+        ) : (
+          <form onSubmit={join}>
+            <div className="acct-row">
+              {me.photo ? <img src={me.photo} alt="" referrerPolicy="no-referrer" /> : <span className="acct-ph">{(me.name || me.email || '?').slice(0, 1)}</span>}
+              <div><b>{me.name || me.email}</b><span>{me.email}{me.role === 'teacher' ? (me.isAdmin ? ' · 管理員' : ' · 老師') : ''}</span></div>
+              <button type="button" className="btn small ghost" onClick={logout}>登出</button>
+            </div>
+            {me.role === 'teacher' && <button type="button" className="btn primary wide" onClick={() => nav('/library')}>進入我的班別 <LuArrowRight /></button>}
+            {me.role !== 'teacher' && joined && <button type="button" className="btn wide" onClick={() => nav('/student')}>進入我的班別 <LuArrowRight /></button>}
+            {(me.role !== 'teacher' || code) && (
+              <>
+                <p className="muted small center">{joined || me.role === 'teacher' ? '用班別代碼加入另一個班別：' : '輸入老師給你的班別代碼加入班別：'}</p>
+                <label>班別代碼</label>
+                <input className="code-input" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" placeholder="000000" autoFocus={!code} />
+                <label>姓名</label>
+                <input value={name} onChange={(e) => setName(e.target.value)} placeholder="例如：陳小明" maxLength={30} />
+                {msg && <p className="error">{msg}</p>}
+                <button className={'btn wide ' + (me.role === 'teacher' ? '' : 'primary')} disabled={busy}>加入班別 <LuArrowRight /></button>
+              </>
+            )}
+          </form>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function TwoTabHome({ initialCode }) {
   const [tab, setTab] = useState(initialCode !== undefined ? 'student' : (auth.token ? 'teacher' : 'student'));
   const [code, setCode] = useState(initialCode || '');
   const [name, setName] = useState(() => localStorage.getItem('ebook.name') || '');

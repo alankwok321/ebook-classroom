@@ -35,3 +35,6 @@ export async function currentAccount() { return null; }
 
 export const CAN_CREATE_CLASS = false;
 export async function createMyClass() { NA(); }
+export const UNIFIED_LOGIN = false;
+export async function signIn() { NA(); }
+export async function whoAmI() { return null; }

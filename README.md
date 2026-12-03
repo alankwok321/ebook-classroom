@@ -23,7 +23,7 @@
 網址：https://ebook-classroom.vercel.app（互動示範在 `/demo/`）
 
 - **Firebase Realtime Database**（專案 `ebook-classroom`，新加坡）：書櫃、老師筆記、上課狀態、學生名單、課堂記錄
-- **Firebase Authentication**：老師和學生都用 Google 帳戶登入。老師只限 `teacherEmails` / `admins` 名單內的電郵；學生用任何 Google 帳戶（通常是學校帳戶），名單會顯示學生的電郵。資料庫規則只接受以 Google 登入的學生加入班別。
+- **Firebase Authentication**：首頁只有一個「使用 Google 帳戶登入」按鈕：登入後，在老師或管理員名單內的帳戶會進入「我的班別」（老師頁），其他帳戶當作學生，輸入班別代碼加入班別。老師只限 `teacherEmails` / `admins` 名單內的電郵；學生用任何 Google 帳戶（通常是學校帳戶），名單會顯示學生的電郵。資料庫規則只接受以 Google 登入的學生加入班別。
 - **Firebase Storage**：書本檔案和封面，由老師的瀏覽器直接上載（規則：`storage.rules`）；下載經 `/fbs/*`（Vercel 轉發到 Firebase Storage），所以不用設定 CORS
 - 安全規則：`database.rules.json`
 - 加入另一位老師：(1) Firebase 控制台 → Realtime Database → `teacherEmails` 加一項，鍵是電郵（把 `.` 換成 `,`），值是 `true`；(2) 在 `storage.rules` 的電郵名單加入同一個電郵，然後在 Firebase 控制台 → Storage → 規則發布
