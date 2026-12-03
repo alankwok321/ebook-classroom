@@ -159,7 +159,7 @@ export function Library() {
           <div className="modal" onClick={(e) => e.stopPropagation()}>
             <button className="icon-btn close" onClick={() => setRoster(false)} aria-label="關閉"><LuX /></button>
             <h2>{cls.name}</h2>
-            <p className="muted">學生在首頁選「學生」，輸入班別代碼和姓名就會加入這個班別。之後老師上課時，課堂會自動出現在學生的「我的班別」。</p>
+            <p className="muted">學生在首頁選「學生」，用 Google 帳戶登入，再輸入班別代碼就會加入這個班別。之後老師上課時，課堂會自動出現在學生的「我的班別」。</p>
             {cls.joinCode ? (
               <>
                 <div className="big-code">{fmtCode(cls.joinCode)}</div>
