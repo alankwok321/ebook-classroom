@@ -94,6 +94,7 @@ export function TeacherLesson({ bookId, live, classId }) {
             setCode(m.code); setSessionId(m.sessionId); setMode(m.state.mode); setStudents(m.students);
             if (!openedOnce.current && m.state.page > 1) setPage(m.state.page);
             else l.send({ type: 'nav', page: pageRef.current });
+            if (viewT.current.v) { viewT.current.sent = ''; l.send({ type: 'view', ...viewT.current.v }); }
             if (!openedOnce.current && m.students.length === 0) setInvite(true);
           } else if (live && openedOnce.current) setEnded(true);
           openedOnce.current = true;
@@ -120,6 +121,20 @@ export function TeacherLesson({ bookId, live, classId }) {
     liveRef.current?.send(l ? { type: 'laser', ...l } : { type: 'laseroff' });
   }, []);
   const changeMode = (md) => { setMode(md); liveRef.current?.send({ type: 'mode', mode: md }); };
+  // zoom / scroll position, shared with students in follow and lock modes (at most ~5 times a second)
+  const viewT = useRef({ last: 0, timer: null, v: null, sent: '' });
+  const onView = useCallback((v) => {
+    const T = viewT.current; T.v = v;
+    const flush = () => {
+      T.timer = null; T.last = Date.now();
+      const k = `${T.v.z},${T.v.x},${T.v.y}`; if (k === T.sent) return;
+      T.sent = k; liveRef.current?.send({ type: 'view', ...T.v });
+    };
+    if (T.timer) return;
+    const wait = 200 - (Date.now() - T.last);
+    if (wait <= 0) flush(); else T.timer = setTimeout(flush, wait);
+  }, []);
+  useEffect(() => () => clearTimeout(viewT.current.timer), []);
   const endLesson = () => {
     if (!confirm('結束課堂？學生會離開課堂，今天的筆記會儲存為課堂記錄。')) return;
     liveRef.current?.send({ type: 'end' });
@@ -207,6 +222,7 @@ export function TeacherLesson({ bookId, live, classId }) {
         src={bk.src} page={page} onPage={setPage}
         layers={[{ store, target: true }]} drawTarget="teacher" emit={emit}
         onLaser={code ? onLaser : null} laser={laser}
+        onView={code ? onView : undefined}
         header={header} rightPanel={rightPanel}
       />
       {invite && code && (
@@ -278,6 +294,8 @@ export function StudentLesson({ code }) {
   const [showMine, setShowMine] = useState(true);
   const liveRef = useRef(null);
   const modeRef = useRef(mode); modeRef.current = mode;
+  const [view, setView] = useState(null); // the teacher's zoom/scroll, followed outside free mode
+  const tViewRef = useRef(null);
   const [vis, setVis] = useState([1]);
   const visRef = useRef(vis); visRef.current = vis;
   const opened = useRef(false);
@@ -290,12 +308,17 @@ export function StudentLesson({ code }) {
         if (m.type === 'opened') {
           setBook(m.book); setTicket(m.ticket); teacher.replace(m.annotations);
           setMode(m.state.mode); setTPage(m.state.page);
+          if (m.state.view) { tViewRef.current = m.state.view; if (m.state.mode !== 'free') setView(m.state.view); }
           if (!opened.current || m.state.mode !== 'free') setPage(m.state.page);
           opened.current = true; setErr(null);
         } else if (m.type === 'nav') {
           setTPage(m.page); if (modeRef.current !== 'free') setPage(m.page);
+        } else if (m.type === 'view') {
+          const v = { z: m.z, x: m.x, y: m.y }; tViewRef.current = v;
+          if (modeRef.current !== 'free') setView(v);
         } else if (m.type === 'mode') {
           setMode(m.mode); if (m.mode !== 'free' && m.page) { setTPage(m.page); setPage(m.page); }
+          if (m.mode !== 'free' && tViewRef.current) setView({ ...tViewRef.current });
         } else if (DRAW.has(m.type)) {
           teacher.apply(m);
           if (m.type === 'sb' && modeRef.current !== 'free' && !visRef.current.includes(m.page)) setPage(m.page);
@@ -366,14 +389,14 @@ export function StudentLesson({ code }) {
     </>
   );
   const floating = !locked && away && (
-    <button className="float-btn" onClick={() => setPage(tPage)}><LuNavigation /> 回到老師的頁面（第 {tPage} 頁）</button>
+    <button className="float-btn" onClick={() => { setPage(tPage); if (tViewRef.current) setView({ ...tViewRef.current }); }}><LuNavigation /> 回到老師的頁面（第 {tPage} 頁）</button>
   );
 
   return (
     <Reader
       src={bk.src} page={page} onPage={setPage} navLocked={locked}
       layers={[{ store: teacher, hidden: !showT }, { store: mine, target: true, hidden: !showMine }]}
-      drawTarget="mine" emit={emitMine} laser={laser}
+      drawTarget="mine" emit={emitMine} laser={laser} view={view}
       onVisible={(v) => setVis((o) => (o.join() === v.join() ? o : v))}
       header={header} floating={floating}
     />
@@ -400,6 +423,7 @@ export function Replay({ bookId, sid, k }) {
   const eng = useRef({ idx: 0, time: 0 });
   const visRef = useRef([1]);
   const followRef = useRef(follow); followRef.current = follow;
+  const [rView, setRView] = useState(null); // the teacher's recorded zoom/scroll
 
   useEffect(() => {
     (async () => {
@@ -422,17 +446,19 @@ export function Replay({ bookId, sid, k }) {
     const E = eng.current;
     if (time < E.time || E.time < 0) {
       store.replace(rec.snapshot); E.idx = 0; setLaser(null);
-      if (followRef.current) setPage(rec.initialState?.page || 1);
+      if (followRef.current) { setPage(rec.initialState?.page || 1); setRView({ z: 1, x: 0.5, y: 0.5 }); }
     }
-    let lastPage = null, lastLaser;
+    let lastPage = null, lastLaser, lastView = null;
     while (E.idx < rec.events.length && vt.times[E.idx] <= time) {
       const e = rec.events[E.idx++];
       if (DRAW.has(e.type)) { store.apply(e); if (e.type === 'sb' && !visRef.current.includes(e.page)) lastPage = e.page; }
       else if (e.type === 'nav') lastPage = e.page;
+      else if (e.type === 'view') lastView = { z: e.z, x: e.x, y: e.y };
       else if (e.type === 'laser') lastLaser = { page: e.page, x: e.x, y: e.y };
       else if (e.type === 'laseroff') lastLaser = null;
     }
     if (lastPage && followRef.current) setPage(lastPage);
+    if (lastView && followRef.current) setRView(lastView);
     if (lastLaser !== undefined) setLaser(lastLaser);
     E.time = time; setT(time);
   }, [rec, vt, store]);
@@ -482,7 +508,7 @@ export function Replay({ bookId, sid, k }) {
     <Reader
       src={bk.src} page={page} onPage={(p) => { setPage(p); }}
       layers={[{ store }, { store: mine, target: true }]} drawTarget="mine" emit={(m) => mine.apply(m)}
-      laser={laser} onVisible={(v) => { visRef.current = v; }}
+      laser={laser} view={rView} onVisible={(v) => { visRef.current = v; }}
       header={header} floating={floating}
     />
   );

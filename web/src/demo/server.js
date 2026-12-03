@@ -117,6 +117,7 @@ export function createServer() {
     if (!s) return;
     if (m.type === 'nav') { s.state.page = m.page; broadcast(s, { type: 'nav', page: m.page }, c); record(s, { type: 'nav', page: m.page }); emit('nav', m.page); }
     else if (m.type === 'mode') { s.state.mode = m.mode; broadcast(s, { type: 'mode', mode: m.mode, page: s.state.page }, c); record(s, { type: 'mode', mode: m.mode }); emit('mode', m.mode); }
+    else if (m.type === 'view') { const e = { type: 'view', z: m.z, x: m.x, y: m.y }; s.state.view = { z: m.z, x: m.x, y: m.y }; broadcast(s, e, c); record(s, e); }
     else if (m.type === 'laser') { const e = { type: 'laser', page: m.page, x: m.x, y: m.y }; broadcast(s, e, c); record(s, e); }
     else if (m.type === 'laseroff') { broadcast(s, { type: 'laseroff' }, c); record(s, { type: 'laseroff' }); }
     else if (m.type === 'lower-hands') { for (const st of s.students.values()) st.hand = false; broadcast(s, { type: 'hands-lowered' }); notifyTeachers(s); }

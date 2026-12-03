@@ -47,6 +47,7 @@ export function Reader({
   src, page, onPage, navLocked = false,
   layers, drawTarget, emit, onLaser, laser,
   canDraw = true, header, banner, rightPanel, footerExtra, floating, onVisible,
+  view, onView, // view = { z, x, y }: zoom and the point (0–1 of the page area) at the centre of the screen
 }) {
   const stageRef = useRef(null);
   const [size, setSize] = useState({ W: 1000, H: 700 });
@@ -124,6 +125,36 @@ export function Reader({
   const flash = (msg) => { setHint(msg); clearTimeout(hintT.current); hintT.current = setTimeout(() => setHint(null), 1600); };
   const navRef = useRef(null);
   navRef.current = { turn: (d) => { if (navLocked) { flash('老師已鎖定頁面'); return; } (d > 0 ? next : prev)(); } };
+
+  // ---- shared view (follow mode): report ours, or apply the teacher's ----
+  const readView = () => {
+    const el = stageRef.current; if (!el) return null;
+    const r = (v) => Math.round(v * 1000) / 1000;
+    return { z: r(zoomRef.current), x: r((el.scrollLeft + el.clientWidth / 2) / el.scrollWidth), y: r((el.scrollTop + el.clientHeight / 2) / el.scrollHeight) };
+  };
+  const onViewRef = useRef(onView); onViewRef.current = onView;
+  useEffect(() => {
+    const el = stageRef.current; if (!el || !onView) return undefined;
+    const report = () => { const v = readView(); if (v) onViewRef.current?.(v); };
+    el.addEventListener('scroll', report, { passive: true });
+    return () => el.removeEventListener('scroll', report);
+  }, [!!onView]); // eslint-disable-line
+  useEffect(() => { if (onView) { const v = readView(); if (v) onView(v); } }, [zoom, visKey, size.W, size.H]); // eslint-disable-line
+  const pendingView = useRef(null);
+  const applyView = () => {
+    const v = pendingView.current, el = stageRef.current;
+    if (!v || !el || Math.abs(clampZ(v.z) - zoomRef.current) > 0.001) return;
+    pendingView.current = null;
+    el.scrollLeft = Math.max(0, v.x * el.scrollWidth - el.clientWidth / 2);
+    el.scrollTop = Math.max(0, v.y * el.scrollHeight - el.clientHeight / 2);
+  };
+  useLayoutEffect(() => {
+    if (!view) return;
+    pendingView.current = view;
+    const z = clampZ(view.z || 1);
+    if (Math.abs(z - zoomRef.current) > 0.001) setZoom(z); else applyView();
+  }, [view]); // eslint-disable-line
+  useLayoutEffect(() => { applyView(); }, [zoom, visKey]); // eslint-disable-line
 
   // swipe to turn pages (hand tool, not zoomed): left/right or up/down, like flicking through a book
   const swipe = useRef(null);

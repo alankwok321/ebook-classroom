@@ -400,6 +400,7 @@ async function onMessage(ws, m) {
   if (!s) return;
   if (m.type === 'nav' && Number.isFinite(m.page)) { s.state.page = m.page; broadcast(s, { type: 'nav', page: m.page }, ws); record(s, { type: 'nav', page: m.page }); }
   else if (m.type === 'mode' && ['lock', 'follow', 'free'].includes(m.mode)) { s.state.mode = m.mode; broadcast(s, { type: 'mode', mode: m.mode, page: s.state.page }, ws); record(s, { type: 'mode', mode: m.mode }); }
+  else if (m.type === 'view' && Number.isFinite(m.z)) { const e = { type: 'view', z: m.z, x: m.x, y: m.y }; s.state.view = { z: m.z, x: m.x, y: m.y }; broadcast(s, e, ws); record(s, e); }
   else if (m.type === 'laser') { const e = { type: 'laser', page: m.page, x: m.x, y: m.y }; broadcast(s, e, ws); record(s, e); }
   else if (m.type === 'laseroff') { broadcast(s, { type: 'laseroff' }, ws); record(s, { type: 'laseroff' }); }
   else if (m.type === 'lower-hands') { for (const st of s.students.values()) st.hand = false; broadcast(s, { type: 'hands-lowered' }); notifyTeachers(s); }

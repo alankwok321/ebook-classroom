@@ -293,6 +293,10 @@ export class Live {
     const L = `lessons/${this.code}`;
     if (m.type === 'nav') { this.page = m.page; update(R(`${L}/meta/state`), { page: m.page }).catch(console.warn); this.event({ type: 'nav', page: m.page }); }
     else if (m.type === 'mode') { update(R(`${L}/meta/state`), { mode: m.mode }).catch(console.warn); this.event({ type: 'mode', mode: m.mode, page: this.page }); }
+    else if (m.type === 'view') {
+      const v = { z: +(+m.z || 1).toFixed(3), x: +(+m.x || 0.5).toFixed(3), y: +(+m.y || 0.5).toFixed(3) };
+      update(R(`${L}/meta/state`), { view: v }).catch(console.warn); this.event({ type: 'view', ...v });
+    }
     else if (m.type === 'laser') this.event({ type: 'laser', page: m.page, x: +m.x.toFixed(4), y: +m.y.toFixed(4) });
     else if (m.type === 'laseroff') this.event({ type: 'laseroff' });
     else if (m.type === 'lower-hands') {
