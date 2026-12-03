@@ -338,8 +338,8 @@ export function StudentLesson({ code }) {
         <span className={'mode-chip ' + mode}>
           {locked ? <><LuLock /> 老師已鎖定頁面</> : mode === 'follow' ? <><LuNavigation /> 跟隨老師</> : <><LuBookOpen /> 自由閱讀</>}
         </span>
-        <button className={'top-btn' + (showT ? ' on' : '')} onClick={() => setShowT(!showT)} title="顯示／隱藏老師筆記">{showT ? <LuEye /> : <LuEyeOff />} 老師筆記</button>
-        <button className={'top-btn' + (showMine ? ' on' : '')} onClick={() => setShowMine(!showMine)} title="顯示／隱藏我的筆記">{showMine ? <LuEye /> : <LuEyeOff />} 我的筆記</button>
+        <button className={'top-btn keep-label' + (showT ? ' on' : '')} onClick={() => setShowT(!showT)} title="顯示／隱藏老師筆記">{showT ? <LuEye /> : <LuEyeOff />} 老師</button>
+        <button className={'top-btn keep-label' + (showMine ? ' on' : '')} onClick={() => setShowMine(!showMine)} title="顯示／隱藏我的筆記">{showMine ? <LuEye /> : <LuEyeOff />} 我的</button>
         <button className={'top-btn hand-btn' + (hand ? ' raised' : '')} onClick={() => { setHand(!hand); liveRef.current?.send({ type: 'hand', up: !hand }); }}>
           <LuHand /> {hand ? '已舉手' : '舉手'}
         </button>

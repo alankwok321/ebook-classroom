@@ -71,6 +71,8 @@ export function Library() {
         <button className="btn ghost" onClick={async () => { await signOutAll(); nav('/'); }}><LuLogOut /> 登出</button>
         <input ref={fileRef} type="file" accept=".pdf,.epub,application/pdf,application/epub+zip" multiple hidden onChange={(e) => { handleFiles([...e.target.files]); e.target.value = ''; }} />
       </header>
+      <h1 className="lib-title">書櫃</h1>
+      {books && books.length > 0 && <p className="lib-sub">{books.length} 本電子書</p>}
       {err && <p className="error pad">{err}</p>}
       {uploads.map((u) => (
         <div key={u.id} className="upload-row"><span>{u.name}</span><div className="progress"><i style={{ width: u.p * 100 + '%' }} /></div><span className="muted">{u.step || Math.round(u.p * 100) + '%'}</span></div>

@@ -1,2 +1,1 @@
-{ "name": "課堂電子書", "short_name": "課堂電子書", "start_url": "/", "display": "standalone", "background_color": "#16233b", "theme_color": "#16233b", "lang": "zh-Hant-HK",
-  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }, { "src": "/icon-180.png", "sizes": "180x180", "type": "image/png" }] }
+{"name": "課堂電子書", "short_name": "課堂電子書", "start_url": "/", "display": "standalone", "background_color": "#f2f2f7", "theme_color": "#f9f9fb", "lang": "zh-Hant-HK", "icons": [{"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml"}, {"src": "/icon-180.png", "sizes": "180x180", "type": "image/png"}]}
