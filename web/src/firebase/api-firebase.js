@@ -379,7 +379,7 @@ const wrap = (fn) => async (...a) => { try { return await fn(...a); } catch (e) 
 export const listClasses = wrap(async ({ all = false } = {}) => {
   const me = await getMe(); if (!me?.isTeacher) throw err(401, '請先登入');
   const raw = (await get(R('classes'))).val() || {};
-  return Object.entries(raw).map(([id, c]) => ({ id, name: c.name || '未命名班別', createdAt: c.createdAt || 0, teachers: Object.keys(c.teachers || {}).map(keyToEmail), books: Object.keys(c.books || {}), live: c.live || {}, joinCode: c.joinCode || '',
+  return Object.entries(raw).map(([id, c]) => ({ id, name: c.name || '未命名班別', createdAt: c.createdAt || 0, teachers: Object.keys(c.teachers || {}).map(keyToEmail), books: Object.keys(c.books || {}), live: c.live || {}, joinCode: c.joinCode || '', createdBy: c.createdBy ? keyToEmail(c.createdBy) : '',
       students: Object.entries(c.students || {}).map(([uid, s]) => ({ uid, name: s.name || '學生', email: s.email || '', joinedAt: s.joinedAt || 0 })).sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant')) }))
     .filter((c) => (all && me.isAdmin) || c.teachers.includes(me.email))
     .sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'));
@@ -394,7 +394,7 @@ async function freeClassCode() {
   throw err(500, '未能產生班別代碼，請再試');
 }
 export const saveClass = wrap(async (id, { name }) => {
-  await needAdmin();
+  if (!id) await needAdmin(); // renaming: admins, or a teacher of the class (database rules)
   const cid = id || push(R('classes')).key;
   if (id) await update(R('classes/' + cid), { name: String(name).slice(0, 60) });
   else {
@@ -414,8 +414,20 @@ export const resetClassCode = wrap(async (cid) => {
   return code;
 });
 export const removeStudent = wrap(async (cid, uid) => { await remove(R(`classes/${cid}/students/${uid}`)); });
+// teachers (and admins) can create their own classes; they are added as the class teacher
+export const createMyClass = wrap(async (name) => {
+  const me = await getMe(); if (!me?.isTeacher) throw err(401, '請先登入');
+  name = String(name || '').trim().slice(0, 60); if (!name) throw err(400, '請輸入班別名稱');
+  const key = emailKey(me.email);
+  const cid = push(R('classes')).key;
+  const code = await freeClassCode();
+  await set(R('classes/' + cid), { name, createdAt: Date.now(), joinCode: code, createdBy: key, teachers: { [key]: true } });
+  await set(R('classCodes/' + code), cid);
+  return cid;
+});
+export const CAN_CREATE_CLASS = true;
+// admins can delete any class; a teacher only a class they created (database rules)
 export const deleteClass = wrap(async (id) => {
-  await needAdmin();
   const code = (await get(R(`classes/${id}/joinCode`))).val();
   await update(R(), { ['classes/' + id]: null, ['annotations/' + id]: null, ...(code ? { ['classCodes/' + code]: null } : {}) });
 });

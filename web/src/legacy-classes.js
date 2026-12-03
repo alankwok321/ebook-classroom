@@ -32,3 +32,6 @@ export async function bookTitle() { return ''; }
 export const STUDENT_GOOGLE = false;
 export async function studentSignIn() { NA(); }
 export async function currentAccount() { return null; }
+
+export const CAN_CREATE_CLASS = false;
+export async function createMyClass() { NA(); }

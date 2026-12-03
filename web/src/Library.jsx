@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { LuUpload, LuRadio, LuPencil, LuTrash2, LuEllipsis, LuHistory, LuCircleMinus, LuUsers, LuShieldCheck, LuKeyRound, LuX, LuRefreshCw, LuCopy } from 'react-icons/lu';
-import { api, auth, uploadBook, coverUrl, getMe, listClasses, listAllBooks, setClassBook, CLASSES, CLASS_CODES, resetClassCode, removeStudent } from './api.js';
+import { LuUpload, LuRadio, LuPencil, LuTrash2, LuEllipsis, LuHistory, LuCircleMinus, LuUsers, LuShieldCheck, LuKeyRound, LuX, LuRefreshCw, LuCopy, LuPlus } from 'react-icons/lu';
+import { api, auth, uploadBook, coverUrl, getMe, listClasses, listAllBooks, setClassBook, CLASSES, CLASS_CODES, resetClassCode, removeStudent, CAN_CREATE_CLASS, createMyClass, saveClass, deleteClass } from './api.js';
 import { nav } from './router.js';
 import { fmtCode } from './lessons.jsx';
 import { AppNav } from './AppNav.jsx';
@@ -50,6 +50,21 @@ export function Library() {
   const [menu, setMenu] = useState(null);
   const [drag, setDrag] = useState(false);
   const [roster, setRoster] = useState(false);
+  const [newCls, setNewCls] = useState(null); // null = closed, string = name being typed
+  const [newErr, setNewErr] = useState('');
+  const createCls = async (e) => {
+    e.preventDefault(); setNewErr('');
+    try { const id = await createMyClass(newCls); setNewCls(null); setSel(id); await load(); }
+    catch (er) { setNewErr(er.message); }
+  };
+  const renameCls = async () => {
+    const n = prompt('班別名稱', cls.name); if (!n || !n.trim()) return;
+    try { await saveClass(cls.id, { name: n.trim() }); await load(); } catch (e) { alert(e.message); }
+  };
+  const removeCls = async () => {
+    if (!confirm(`刪除班別「${cls.name}」？學生會離開這個班別，班內的老師筆記會刪除；書本和課堂記錄會保留。`)) return;
+    try { await deleteClass(cls.id); setRoster(false); setSel(''); await load(); } catch (e) { alert(e.message); }
+  };
   const fileRef = useRef(null);
 
   const load = async () => {
@@ -105,7 +120,7 @@ export function Library() {
         )}
       </div>
 
-      {classes && classes.length > 1 && (
+      {classes && (classes.length > 1 || (CAN_CREATE_CLASS && classes.length > 0)) && (
         <div className="class-tabs" role="tablist" aria-label="班別">
           {classes.map((c) => (
             <button key={c.id} role="tab" aria-selected={c.id === cls?.id} className={'class-tab' + (c.id === cls?.id ? ' on' : '')} onClick={() => setSel(c.id)}>
@@ -113,6 +128,7 @@ export function Library() {
               {Object.keys(c.live || {}).length > 0 && <i className="live-dot" title="上課中" />}
             </button>
           ))}
+          {CAN_CREATE_CLASS && <button className="class-tab add" onClick={() => { setNewErr(''); setNewCls(''); }}><LuPlus /> 新增班別</button>}
         </div>
       )}
 
@@ -124,8 +140,9 @@ export function Library() {
       {classes && classes.length === 0 && (
         <div className="empty">
           <LuUsers />
-          <h3>你還未被分配到任何班別</h3>
-          {me.isAdmin ? <><p>先在「管理」頁建立班別，並把自己加入為老師。</p><button className="btn primary" style={{ marginTop: 16 }} onClick={() => nav('/admin')}><LuShieldCheck /> 前往管理</button></>
+          <h3>你還未有任何班別</h3>
+          {CAN_CREATE_CLASS ? <><p>建立你的第一個班別，然後上載電子書，再把班別代碼給學生。</p><button className="btn primary" style={{ marginTop: 16 }} onClick={() => { setNewErr(''); setNewCls(''); }}><LuPlus /> 新增班別</button></>
+            : me.isAdmin ? <><p>先在「管理」頁建立班別，並把自己加入為老師。</p><button className="btn primary" style={{ marginTop: 16 }} onClick={() => nav('/admin')}><LuShieldCheck /> 前往管理</button></>
             : <p>請聯絡管理員把你加入班別。</p>}
         </div>
       )}
@@ -165,7 +182,27 @@ export function Library() {
                 ))}
               </ul>
             )}
+            {CAN_CREATE_CLASS && (
+              <div className="modal-foot">
+                <button className="btn small" onClick={renameCls}><LuPencil /> 重新命名班別</button>
+                {(me.isAdmin || cls.createdBy === me.email) && <button className="btn small danger" onClick={removeCls}><LuTrash2 /> 刪除班別</button>}
+              </div>
+            )}
           </div>
+        </div>
+      )}
+
+      {newCls !== null && (
+        <div className="modal-bg" onClick={() => setNewCls(null)}>
+          <form className="modal narrow" onClick={(e) => e.stopPropagation()} onSubmit={createCls}>
+            <button type="button" className="icon-btn close" onClick={() => setNewCls(null)} aria-label="關閉"><LuX /></button>
+            <h2>新增班別</h2>
+            <p className="muted">你會自動成為這個班別的老師。建立後會產生一個 6 位數班別代碼給學生加入。</p>
+            <label className="sub-h">班別名稱</label>
+            <input value={newCls} onChange={(e) => setNewCls(e.target.value)} placeholder="例如：5A 常識" maxLength={60} autoFocus />
+            {newErr && <p className="error">{newErr}</p>}
+            <div className="modal-foot"><button type="button" className="btn" onClick={() => setNewCls(null)}>取消</button><button className="btn primary" disabled={!newCls.trim()}>建立班別</button></div>
+          </form>
         </div>
       )}
 
