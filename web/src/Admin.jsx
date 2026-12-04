@@ -88,7 +88,7 @@ export function Admin() {
                       <span className="sec-label">學生</span>
                       <div className="chips">
                         {c.students.length === 0 && <span className="muted small">未有學生加入</span>}
-                        {c.students.map((s) => <span key={s.uid} className="chip" title={s.email || ''}>{s.name}{s.email && <span className="roster-email">{s.email}</span>}<button aria-label={'移出 ' + s.name} onClick={() => { if (confirm(`把 ${s.name} 移出 ${c.name}？`)) run(() => removeStudent(c.id, s.uid)); }}><LuX /></button></span>)}
+                        {c.students.map((s) => <span key={s.uid} className="chip" title={s.email || ''}>{s.classNo && <span className="class-no">{s.classNo}</span>}{s.name}{s.email && <span className="roster-email">{s.email}</span>}<button aria-label={'移出 ' + s.name} onClick={() => { if (confirm(`把 ${s.name} 移出 ${c.name}？`)) run(() => removeStudent(c.id, s.uid)); }}><LuX /></button></span>)}
                       </div>
                     </div>
                   )}

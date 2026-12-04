@@ -102,6 +102,35 @@ export async function signIn() {
   return roleOf();
 }
 export async function whoAmI() { return roleOf(); }
+// ---- profile (any signed-in user): display name, and class number for students ----
+export const PROFILE = true;
+export async function myName() {
+  const u = await currentUser(); if (!u) return '';
+  const pf = (await get(R(`profiles/${u.uid}`)).catch(() => null))?.val() || {};
+  return pf.name || u.displayName || (u.email || '').split('@')[0];
+}
+export const getProfile = wrap(async () => {
+  const me = await getMe(); if (!me) throw err(401, '請先用 Google 帳戶登入', 'signin');
+  const classes = Object.keys((await get(R('studentClasses/' + me.uid)).catch(() => null))?.val() || {});
+  return { ...me, role: me.isAdmin ? 'admin' : me.isTeacher ? 'teacher' : 'student', studentClasses: classes };
+});
+export const saveProfile = wrap(async ({ name, classNo }) => {
+  const me = await getMe(); if (!me) throw err(401, '請先用 Google 帳戶登入', 'signin');
+  name = String(name || '').trim().slice(0, 30); classNo = String(classNo || '').replace(/[^0-9A-Za-z]/g, '').slice(0, 6);
+  if (!name) throw err(400, '請輸入名稱');
+  await set(R('profiles/' + me.uid), { name, classNo, updatedAt: Date.now() });
+  // keep the name the same in every class this user is in
+  const cids = Object.keys((await get(R('studentClasses/' + me.uid)).catch(() => null))?.val() || {});
+  for (const cid of cids) {
+    try {
+      if ((await get(R(`classes/${cid}/students/${me.uid}`))).exists()) await update(R(`classes/${cid}/students/${me.uid}`), { name, classNo });
+    } catch (e) { console.warn('profile', cid, e); }
+  }
+  if (me.isTeacher) await set(R('teacherNames/' + me.key), { name, email: me.email }).catch(() => {});
+  try { localStorage.setItem('ebook.name', name); } catch {}
+  myRoles = null;
+  return getMe();
+});
 export async function signOutAll() { auth.token = ''; myRoles = null; try { await signOut(fa); } catch {} }
 
 // ---------------------------------------------------------------- "HTTP" API
@@ -389,8 +418,8 @@ export async function getMe() {
   if (!u || u.isAnonymous) return null;
   if (myRoles && myRoles.uid === u.uid) return myRoles;
   const key = emailKey(u.email);
-  const [a, t] = await Promise.all([get(R('admins/' + key)).then((s) => s.val() === true).catch(() => false), get(R('teacherEmails/' + key)).then((s) => s.val() === true).catch(() => false)]);
-  myRoles = { uid: u.uid, key, email: (u.email || '').toLowerCase(), name: u.displayName || u.email, photo: u.photoURL || '', isAdmin: a, isTeacher: a || t };
+  const [a, t, pf] = await Promise.all([get(R('admins/' + key)).then((s) => s.val() === true).catch(() => false), get(R('teacherEmails/' + key)).then((s) => s.val() === true).catch(() => false), get(R('profiles/' + u.uid)).then((s) => s.val() || {}).catch(() => ({}))]);
+  myRoles = { uid: u.uid, key, email: (u.email || '').toLowerCase(), name: pf.name || u.displayName || u.email, classNo: pf.classNo || '', googleName: u.displayName || '', photo: u.photoURL || '', isAdmin: a, isTeacher: a || t };
   return myRoles;
 }
 const keyToEmail = (k) => k.replace(/,/g, '.');
@@ -401,7 +430,7 @@ export const listClasses = wrap(async ({ all = false } = {}) => {
   const me = await getMe(); if (!me?.isTeacher) throw err(401, '請先登入');
   const raw = (await get(R('classes'))).val() || {};
   return Object.entries(raw).map(([id, c]) => ({ id, name: c.name || '未命名班別', createdAt: c.createdAt || 0, teachers: Object.keys(c.teachers || {}).map(keyToEmail), books: Object.keys(c.books || {}), live: c.live || {}, joinCode: c.joinCode || '', createdBy: c.createdBy ? keyToEmail(c.createdBy) : '',
-      students: Object.entries(c.students || {}).map(([uid, s]) => ({ uid, name: s.name || '學生', email: s.email || '', joinedAt: s.joinedAt || 0, byInvite: s.code === 'invite' })).sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant')), invites: Object.values(c.invites || {}).map((v) => ({ email: v.email, at: v.at || 0 })).sort((a, b) => a.email.localeCompare(b.email)) }))
+      students: Object.entries(c.students || {}).map(([uid, s]) => ({ uid, name: s.name || '學生', email: s.email || '', joinedAt: s.joinedAt || 0, byInvite: s.code === 'invite', classNo: s.classNo || '' })).sort((a, b) => (a.classNo && b.classNo ? (+a.classNo || 0) - (+b.classNo || 0) || a.classNo.localeCompare(b.classNo) : a.classNo ? -1 : b.classNo ? 1 : 0) || a.name.localeCompare(b.name, 'zh-Hant')), invites: Object.values(c.invites || {}).map((v) => ({ email: v.email, at: v.at || 0 })).sort((a, b) => a.email.localeCompare(b.email)) }))
     .filter((c) => (all && me.isAdmin) || c.teachers.includes(me.email))
     .sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'));
 });
@@ -463,7 +492,8 @@ export async function acceptInvites() {
     try {
       const mine = R(`classes/${cid}/students/${u.uid}`);
       if (!(await get(mine).catch(() => null))?.exists()) {
-        await set(mine, { name: (u.displayName || u.email.split('@')[0]).slice(0, 30), email: u.email.toLowerCase(), code: 'invite', joinedAt: Date.now() });
+        const pf = (await get(R(`profiles/${u.uid}`)).catch(() => null))?.val() || {};
+        await set(mine, { name: (pf.name || u.displayName || u.email.split('@')[0]).slice(0, 30), email: u.email.toLowerCase(), code: 'invite', classNo: pf.classNo || '', joinedAt: Date.now() });
         n++;
       }
       await set(R(`studentClasses/${u.uid}/${cid}`), true);
@@ -555,12 +585,12 @@ export const joinClass = wrap(async (code, name) => {
   const c = String(code || '').replace(/\D/g, '');
   if (c.length !== 6) throw err(400, '請輸入 6 位數字的班別代碼');
   const u = await anyUser();
-  const nm = String(name || u.displayName || '').trim().slice(0, 30);
-  if (!nm) throw err(400, '請輸入你的姓名');
+  const pf = (await get(R(`profiles/${u.uid}`)).catch(() => null))?.val() || {};
+  const nm = String(name || pf.name || u.displayName || (u.email || '').split('@')[0] || '學生').trim().slice(0, 30);
   let cid = null;
   try { cid = (await get(R('classCodes/' + c))).val(); } catch {}
   if (!cid) throw err(404, '找不到這個班別代碼，請向老師確認');
-  await set(R(`classes/${cid}/students/${u.uid}`), { name: nm, email: (u.email || '').toLowerCase(), code: c, joinedAt: Date.now() });
+  await set(R(`classes/${cid}/students/${u.uid}`), { name: nm, email: (u.email || '').toLowerCase(), code: c, classNo: pf.classNo || '', joinedAt: Date.now() });
   await set(R(`studentClasses/${u.uid}/${cid}`), true);
   try { localStorage.setItem('ebook.name', nm); } catch {}
   return cid;

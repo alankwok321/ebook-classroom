@@ -51,7 +51,7 @@ function OneLogin({ initialCode }) {
   const logout = async () => { await signOutAll(); setMe(null); setJoined(false); setName(''); setMsg(''); };
   const join = async (e) => {
     e.preventDefault(); setMsg(''); setBusy(true);
-    try { await joinClass(code, name); nav('/student'); } catch (err) { setMsg(err.message); } finally { setBusy(false); }
+    try { await joinClass(code); nav('/student'); } catch (err) { setMsg(err.message); } finally { setBusy(false); }
   };
   return (
     <div className="home">
@@ -68,7 +68,7 @@ function OneLogin({ initialCode }) {
           <form onSubmit={join}>
             <div className="acct-row">
               {me.photo ? <img src={me.photo} alt="" referrerPolicy="no-referrer" /> : <span className="acct-ph">{(me.name || me.email || '?').slice(0, 1)}</span>}
-              <div><b>{me.name || me.email}</b><span>{me.email}{me.role === 'teacher' ? (me.isAdmin ? ' · 管理員' : ' · 老師') : ''}</span></div>
+              <div><b>{me.name || me.email}</b><button type="button" className="link small" onClick={() => nav('/profile')}>個人資料</button><span>{me.email}{me.role === 'teacher' ? (me.isAdmin ? ' · 管理員' : ' · 老師') : ''}</span></div>
               <button type="button" className="btn small ghost" onClick={logout}>登出</button>
             </div>
             {me.role === 'teacher' && <button type="button" className="btn primary wide" onClick={() => nav('/library')}>進入我的班別 <LuArrowRight /></button>}
@@ -78,9 +78,7 @@ function OneLogin({ initialCode }) {
                 <p className="muted small center">{joined || me.role === 'teacher' ? '用班別代碼加入另一個班別：' : '輸入老師給你的班別代碼加入班別：'}</p>
                 <label>班別代碼</label>
                 <input className="code-input" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" placeholder="000000" autoFocus={!code} />
-                <label>姓名</label>
-                <input value={name} onChange={(e) => setName(e.target.value)} placeholder="例如：陳小明" maxLength={30} />
-                {msg && <p className="error">{msg}</p>}
+{msg && <p className="error">{msg}</p>}
                 <button className={'btn wide ' + (me.role === 'teacher' ? '' : 'primary')} disabled={busy}>加入班別 <LuArrowRight /></button>
               </>
             )}

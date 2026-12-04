@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { LuBookOpen, LuPlay, LuRadio, LuPlus, LuLogOut, LuArrowRight, LuChevronLeft, LuChevronRight, LuX, LuUsers } from 'react-icons/lu';
-import { myStudentClasses, watchClassLive, leaveClass, bookTitle, currentAccount, signOutAll, joinClass } from './api.js';
+import { myStudentClasses, watchClassLive, leaveClass, bookTitle, currentAccount, signOutAll, joinClass, PROFILE } from './api.js';
 import { nav } from './router.js';
 
 const dayKey = (t) => new Date(t).toLocaleDateString('zh-HK', { month: 'long', day: 'numeric', weekday: 'short' });
@@ -25,14 +25,13 @@ export function StudentHome() {
   // 加入班別 pop-up
   const [joinOpen, setJoinOpen] = useState(false);
   const [jCode, setJCode] = useState('');
-  const [jName, setJName] = useState('');
   const [jErr, setJErr] = useState('');
   const [jBusy, setJBusy] = useState(false);
   const openJoin = () => { setJCode(''); setJErr(''); setJoinOpen(true); };
   const doJoin = async (e) => {
     e.preventDefault(); setJErr(''); setJBusy(true);
     try {
-      const cid = await joinClass(jCode, jName || cls?.myName || acct?.name || '');
+      const cid = await joinClass(jCode);
       setJoinOpen(false); setSel(cid); localStorage.setItem('ebook.sclass', cid);
       await load();
     } catch (er) { setJErr(er.message); } finally { setJBusy(false); }
@@ -40,7 +39,6 @@ export function StudentHome() {
   useEffect(() => { load(); }, []);
   const cls = useMemo(() => classes?.find((c) => c.id === sel) || classes?.[0] || null, [classes, sel]);
   useEffect(() => { if (cls) localStorage.setItem('ebook.sclass', cls.id); }, [cls?.id]);
-  useEffect(() => { if (!jName) setJName(cls?.myName || acct?.name || ''); }, [cls?.myName, acct?.name]); // eslint-disable-line
 
   // live lessons update by themselves when the teacher starts or ends a lesson
   useEffect(() => {
@@ -79,10 +77,10 @@ export function StudentHome() {
         <div className="brand"><LuBookOpen /> <span className="brand-name">課堂電子書</span></div>
         <div className="spacer" />
         {cls && (
-          <span className="me-chip" title={acct?.email || ''}>
+          <button type="button" className="me-chip as-btn" title={'個人資料 · ' + (acct?.email || '')} onClick={() => PROFILE && nav('/profile')}>
             {acct?.photo ? <img className="avatar sm" src={acct.photo} alt="" referrerPolicy="no-referrer" /> : <span className="avatar sm">{cls.myName.slice(0, 1)}</span>}
             <span className="me-name">{cls.myName}</span>
-          </span>
+          </button>
         )}
         <button className="btn ghost" onClick={openJoin}><LuPlus /> <span className="hide-sm">加入班別</span></button>
         <button className="btn ghost" onClick={logout}><LuLogOut /> <span className="hide-sm">登出</span></button>
@@ -180,12 +178,10 @@ export function StudentHome() {
           <form className="modal narrow join-modal" onClick={(e) => e.stopPropagation()} onSubmit={doJoin}>
             {classes?.length > 0 && <button type="button" className="icon-btn close" onClick={() => setJoinOpen(false)} aria-label="關閉"><LuX /></button>}
             <h2>加入班別</h2>
-            <p className="muted">輸入老師給你的 6 位數班別代碼。</p>
+            <p className="muted">輸入老師給你的 6 位數班別代碼。{acct && <> 你會以「{cls?.myName || acct.name}」的名稱加入，可以在<button type="button" className="link" onClick={() => nav('/profile')}>個人資料</button>更改。</>}</p>
             <label className="sub-h">班別代碼</label>
             <input className="code-input" value={jCode} onChange={(e) => { setJCode(e.target.value.replace(/\D/g, '').slice(0, 6)); setJErr(''); }} inputMode="numeric" placeholder="000000" autoFocus />
-            <label className="sub-h">姓名</label>
-            <input value={jName} onChange={(e) => setJName(e.target.value)} placeholder="例如：陳小明" maxLength={30} />
-            {jErr && <p className="error">{jErr}</p>}
+{jErr && <p className="error">{jErr}</p>}
             <div className="modal-foot">
               {classes?.length > 0 && <button type="button" className="btn" onClick={() => setJoinOpen(false)}>取消</button>}
               <button className="btn primary" disabled={jBusy || jCode.length !== 6}>{jBusy ? '加入中…' : '加入班別'}</button>

@@ -44,3 +44,6 @@ export async function saveShelfOrder(ids) { localStorage.setItem('ebook.order', 
 export const INVITES = false;
 export function parseEmails() { return { ok: [], bad: [] }; }
 export const inviteStudents = NA, removeInvite = NA;
+export const PROFILE = false;
+export async function myName() { try { return localStorage.getItem('ebook.name') || ''; } catch { return ''; } }
+export const getProfile = NA, saveProfile = NA;
