@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { LuBookOpen, LuPlay, LuRadio, LuPlus, LuLogOut, LuArrowRight, LuChevronLeft, LuChevronRight } from 'react-icons/lu';
-import { myStudentClasses, watchClassLive, leaveClass, bookTitle, currentAccount, signOutAll } from './api.js';
+import { LuBookOpen, LuPlay, LuRadio, LuPlus, LuLogOut, LuArrowRight, LuChevronLeft, LuChevronRight, LuX, LuUsers } from 'react-icons/lu';
+import { myStudentClasses, watchClassLive, leaveClass, bookTitle, currentAccount, signOutAll, joinClass } from './api.js';
 import { nav } from './router.js';
 
 const dayKey = (t) => new Date(t).toLocaleDateString('zh-HK', { month: 'long', day: 'numeric', weekday: 'short' });
@@ -17,7 +17,27 @@ export function StudentHome() {
   useEffect(() => { currentAccount().then(setAcct).catch(() => {}); }, []);
   const logout = async () => { await signOutAll(); try { localStorage.removeItem('ebook.sclass'); } catch {} nav('/join'); };
 
-  const load = () => myStudentClasses().then((c) => { setClasses(c); if (!c.length) nav('/join'); }).catch((e) => setErr(e.message));
+  const load = () => myStudentClasses().then(async (c) => {
+    setClasses(c);
+    if (!c.length) { if (await currentAccount()) openJoin(); else nav('/'); }
+  }).catch((e) => setErr(e.message));
+
+  // 加入班別 pop-up
+  const [joinOpen, setJoinOpen] = useState(false);
+  const [jCode, setJCode] = useState('');
+  const [jName, setJName] = useState('');
+  const [jErr, setJErr] = useState('');
+  const [jBusy, setJBusy] = useState(false);
+  const openJoin = () => { setJCode(''); setJErr(''); setJoinOpen(true); };
+  const doJoin = async (e) => {
+    e.preventDefault(); setJErr(''); setJBusy(true);
+    try {
+      const cid = await joinClass(jCode, jName || cls?.myName || acct?.name || '');
+      setJoinOpen(false); setSel(cid); localStorage.setItem('ebook.sclass', cid);
+      await load();
+    } catch (er) { setJErr(er.message); } finally { setJBusy(false); }
+  };
+  useEffect(() => { if (!jName) setJName(cls?.myName || acct?.name || ''); }, [cls?.myName, acct?.name]); // eslint-disable-line
   useEffect(() => { load(); }, []);
   const cls = useMemo(() => classes?.find((c) => c.id === sel) || classes?.[0] || null, [classes, sel]);
   useEffect(() => { if (cls) localStorage.setItem('ebook.sclass', cls.id); }, [cls?.id]);
@@ -64,7 +84,7 @@ export function StudentHome() {
             <span className="me-name">{cls.myName}</span>
           </span>
         )}
-        <button className="btn ghost" onClick={() => nav('/join')}><LuPlus /> <span className="hide-sm">加入班別</span></button>
+        <button className="btn ghost" onClick={openJoin}><LuPlus /> <span className="hide-sm">加入班別</span></button>
         <button className="btn ghost" onClick={logout}><LuLogOut /> <span className="hide-sm">登出</span></button>
       </header>
 
@@ -146,6 +166,31 @@ export function StudentHome() {
           <p className="center" style={{ marginTop: 28 }}>
             <button className="btn ghost small" onClick={async () => { if (confirm(`離開「${cls.name}」？之後要用班別代碼才可以再加入。`)) { await leaveClass(cls.id); setSel(''); load(); } }}><LuLogOut /> 離開這個班別</button>
           </p>
+        </div>
+      )}
+      {classes && classes.length === 0 && !joinOpen && (
+        <div className="empty" onClick={openJoin}>
+          <LuUsers />
+          <h3>你還未加入任何班別</h3>
+          <p>按這裏輸入老師給你的班別代碼。如果老師已用你的電郵把你加入班別，請稍後再重新整理。</p>
+        </div>
+      )}
+      {joinOpen && (
+        <div className="modal-bg" onClick={() => classes?.length && setJoinOpen(false)}>
+          <form className="modal narrow join-modal" onClick={(e) => e.stopPropagation()} onSubmit={doJoin}>
+            {classes?.length > 0 && <button type="button" className="icon-btn close" onClick={() => setJoinOpen(false)} aria-label="關閉"><LuX /></button>}
+            <h2>加入班別</h2>
+            <p className="muted">輸入老師給你的 6 位數班別代碼。</p>
+            <label className="sub-h">班別代碼</label>
+            <input className="code-input" value={jCode} onChange={(e) => { setJCode(e.target.value.replace(/\D/g, '').slice(0, 6)); setJErr(''); }} inputMode="numeric" placeholder="000000" autoFocus />
+            <label className="sub-h">姓名</label>
+            <input value={jName} onChange={(e) => setJName(e.target.value)} placeholder="例如：陳小明" maxLength={30} />
+            {jErr && <p className="error">{jErr}</p>}
+            <div className="modal-foot">
+              {classes?.length > 0 && <button type="button" className="btn" onClick={() => setJoinOpen(false)}>取消</button>}
+              <button className="btn primary" disabled={jBusy || jCode.length !== 6}>{jBusy ? '加入中…' : '加入班別'}</button>
+            </div>
+          </form>
         </div>
       )}
     </div>

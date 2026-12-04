@@ -464,3 +464,4 @@ img.avatar { object-fit: cover; padding: 0; }
 .rec-list li.pending strong { font-weight: 500; }
 .avatar.ghost { background: transparent; border: 1.5px dashed var(--label2, #8e8e93); color: var(--label2, #8e8e93); display: grid; place-items: center; }
 .rec-list li.pending .muted svg { vertical-align: -2px; }
+.join-modal .code-input { text-align: center; font-size: 30px; letter-spacing: .3em; font-weight: 600; font-variant-numeric: tabular-nums; height: 60px; }
