@@ -424,7 +424,8 @@ export async function getMe() {
 }
 const keyToEmail = (k) => k.replace(/,/g, '.');
 const needAdmin = async () => { const me = await getMe(); if (!me?.isAdmin) throw err(403, '只限管理員'); return me; };
-const wrap = (fn) => async (...a) => { try { return await fn(...a); } catch (e) { if (e.status) throw e; if (/permission/i.test(e.message || '')) throw err(403, '沒有權限'); throw err(500, e.message || '發生錯誤'); } };
+// (a hoisted function, so exports anywhere in this file can use it)
+function wrap(fn) { return async (...a) => { try { return await fn(...a); } catch (e) { if (e.status) throw e; if (/permission/i.test(e.message || '')) throw err(403, '沒有權限'); throw err(500, e.message || '發生錯誤'); } }; }
 
 export const listClasses = wrap(async ({ all = false } = {}) => {
   const me = await getMe(); if (!me?.isTeacher) throw err(401, '請先登入');
