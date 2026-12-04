@@ -38,3 +38,6 @@ export async function createMyClass() { NA(); }
 export const UNIFIED_LOGIN = false;
 export async function signIn() { NA(); }
 export async function whoAmI() { return null; }
+export const MY_SHELF = false;
+export async function getShelfOrder() { try { return JSON.parse(localStorage.getItem('ebook.order') || '[]'); } catch { return []; } }
+export async function saveShelfOrder(ids) { localStorage.setItem('ebook.order', JSON.stringify(ids)); }

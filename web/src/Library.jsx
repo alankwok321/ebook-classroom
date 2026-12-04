@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { LuUpload, LuRadio, LuPencil, LuTrash2, LuEllipsis, LuHistory, LuCircleMinus, LuUsers, LuShieldCheck, LuKeyRound, LuX, LuRefreshCw, LuCopy, LuPlus } from 'react-icons/lu';
-import { api, auth, uploadBook, coverUrl, getMe, listClasses, listAllBooks, setClassBook, CLASSES, CLASS_CODES, resetClassCode, removeStudent, CAN_CREATE_CLASS, createMyClass, saveClass, deleteClass } from './api.js';
+import { LuUpload, LuRadio, LuPencil, LuTrash2, LuEllipsis, LuHistory, LuCircleMinus, LuUsers, LuShieldCheck, LuKeyRound, LuX, LuRefreshCw, LuCopy, LuPlus, LuLibrary, LuArrowUpDown, LuCheck, LuGripVertical } from 'react-icons/lu';
+import { api, auth, uploadBook, coverUrl, getMe, listClasses, listAllBooks, setClassBook, CLASSES, CLASS_CODES, resetClassCode, removeStudent, CAN_CREATE_CLASS, createMyClass, saveClass, deleteClass, MY_SHELF, getShelfOrder, saveShelfOrder } from './api.js';
 import { nav } from './router.js';
 import { fmtCode } from './lessons.jsx';
 import { AppNav } from './AppNav.jsx';
@@ -39,7 +39,9 @@ export function useMe() {
   return me;
 }
 
-// 我的班別 — the teacher's classes and each class's books
+const SHELF = '__shelf';
+
+// 我的班別 — the teacher's own bookshelf, their classes and each class's books
 export function Library() {
   const me = useMe();
   const [classes, setClasses] = useState(null);
@@ -52,6 +54,9 @@ export function Library() {
   const [roster, setRoster] = useState(false);
   const [newCls, setNewCls] = useState(null); // null = closed, string = name being typed
   const [newErr, setNewErr] = useState('');
+  const [order, setOrder] = useState([]); // the teacher's own book order
+  const [editing, setEditing] = useState(null); // ids being rearranged, or null
+  const [pick, setPick] = useState(null); // { book, mode: 'teach' | 'prep' | 'assign' } — choose a class from 我的書櫃
   const createCls = async (e) => {
     e.preventDefault(); setNewErr('');
     try { const id = await createMyClass(newCls); setNewCls(null); setSel(id); await load(); }
@@ -69,25 +74,87 @@ export function Library() {
 
   const load = async () => {
     try {
-      const [c, b] = await Promise.all([listClasses(), listAllBooks()]);
-      setClasses(c); setBooks(b);
+      const [c, b, o] = await Promise.all([listClasses(), listAllBooks(), getShelfOrder().catch(() => [])]);
+      setClasses(c); setBooks(b); setOrder(o);
     } catch (e) { if (e.status === 401) { auth.token = ''; nav('/'); } else setErr(e.message); }
   };
   useEffect(() => { if (me) load(); }, [me]);
   useEffect(() => { const f = () => setMenu(null); window.addEventListener('click', f); return () => window.removeEventListener('click', f); }, []);
 
-  const cls = useMemo(() => classes?.find((c) => c.id === sel) || classes?.[0] || null, [classes, sel]);
-  useEffect(() => { if (cls) localStorage.setItem('ebook.class', cls.id); }, [cls?.id]);
-  const shelf = cls ? cls.books.map((id) => books[id]).filter(Boolean).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)) : [];
+  const onShelf = MY_SHELF && (sel === SHELF || (classes && classes.length === 0));
+  const cls = useMemo(() => (onShelf ? null : classes?.find((c) => c.id === sel) || classes?.[0] || null), [classes, sel, onShelf]);
+  useEffect(() => { if (cls) localStorage.setItem('ebook.class', cls.id); else if (onShelf) localStorage.setItem('ebook.class', SHELF); }, [cls?.id, onShelf]);
+  // books in the teacher's order; books not placed yet come first, newest first
+  const sortByOrder = (list) => {
+    const pos = new Map(order.map((id, i) => [id, i]));
+    return [...list].sort((a, b) => {
+      const pa = pos.has(a.id) ? pos.get(a.id) : -1, pb = pos.has(b.id) ? pos.get(b.id) : -1;
+      if (pa === -1 && pb === -1) return (b.createdAt || 0) - (a.createdAt || 0);
+      return pa - pb;
+    });
+  };
+  const myBooks = useMemo(() => (classes ? Object.values(books).filter((b) => (b.owner && b.owner === me?.email) || classes.some((c) => c.books.includes(b.id))) : []), [books, classes, me]);
+  const classesOf = (b) => (classes || []).filter((c) => c.books.includes(b.id));
+  const baseShelf = onShelf ? sortByOrder(myBooks) : cls ? sortByOrder(cls.books.map((id) => books[id]).filter(Boolean)) : [];
+  const shelf = editing ? editing.map((id) => books[id]).filter(Boolean) : baseShelf;
+
+  // ---- rearranging (drag with mouse, finger or Apple Pencil) ----
+  const startEdit = () => { setMenu(null); setEditing(baseShelf.map((b) => b.id)); };
+  const finishEdit = async () => {
+    const ids = editing; setEditing(null); if (!ids) return;
+    // merge this shelf's new order into the teacher's whole order
+    const all = sortByOrder(myBooks.length ? myBooks : Object.values(books)).map((b) => b.id);
+    const set_ = new Set(ids); const slots = all.map((id, i) => (set_.has(id) ? i : -1)).filter((i) => i >= 0);
+    const merged = [...all]; slots.forEach((slot, k) => { merged[slot] = ids[k]; });
+    for (const id of ids) if (!merged.includes(id)) merged.push(id);
+    setOrder(merged);
+    try { await saveShelfOrder(merged); } catch (e) { alert(e.message); }
+  };
+  const dragRef = useRef(null);
+  const cardRefs = useRef({});
+  const [dragging, setDragging] = useState(null);
+  const onCardDown = (e, id) => {
+    if (!editing || e.button > 0) return;
+    e.preventDefault(); e.currentTarget.setPointerCapture?.(e.pointerId);
+    dragRef.current = id; setDragging(id);
+  };
+  const onCardMove = (e) => {
+    const id = dragRef.current; if (!id) return;
+    for (const [oid, el] of Object.entries(cardRefs.current)) {
+      if (!el || oid === id) continue;
+      const r = el.getBoundingClientRect();
+      if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) {
+        setEditing((ids) => {
+          const from = ids.indexOf(id), to = ids.indexOf(oid); if (from < 0 || to < 0 || from === to) return ids;
+          const n = [...ids]; n.splice(from, 1); n.splice(to, 0, id); return n;
+        });
+        break;
+      }
+    }
+  };
+  const onCardUp = () => { dragRef.current = null; setDragging(null); };
+  const moveBy = (id, k) => setEditing((ids) => { const i = ids.indexOf(id), j = i + k; if (j < 0 || j >= ids.length) return ids; const n = [...ids]; [n[i], n[j]] = [n[j], n[i]]; return n; });
+
+  // from 我的書櫃: open a book in one of the teacher's classes
+  const openIn = async (b, mode, c) => {
+    if (mode === 'assign') { await setClassBook(c.id, b.id, !c.books.includes(b.id)).catch((e) => alert(e.message)); await load(); return; }
+    if (!c.books.includes(b.id)) { try { await setClassBook(c.id, b.id, true); } catch (e) { alert(e.message); return; } }
+    nav(`/${mode}/${b.id}?c=${c.id}`);
+  };
+  const shelfGo = (b, mode) => {
+    const cs = classesOf(b);
+    if (cs.length === 1) nav(`/${mode}/${b.id}?c=${cs[0].id}`);
+    else setPick({ book: b, mode });
+  };
 
   const handleFiles = async (files) => {
-    if (!cls) return;
+    if (!cls && !onShelf) return;
     for (const file of files) {
       if (!/\.(pdf|epub)$/i.test(file.name)) { alert(`「${file.name}」不是 PDF 或 EPUB 檔案`); continue; }
       const id = Math.random();
       setUploads((u) => [...u, { id, name: file.name, p: 0 }]);
       try {
-        const book = await uploadBook(file, (p) => setUploads((u) => u.map((x) => (x.id === id ? { ...x, p } : x))), cls.id);
+        const book = await uploadBook(file, (p) => setUploads((u) => u.map((x) => (x.id === id ? { ...x, p } : x))), cls ? cls.id : '');
         setUploads((u) => u.map((x) => (x.id === id ? { ...x, p: 1, step: '製作封面…' } : x)));
         try { const png = await makeCover(file); if (png) await api(`/books/${book.id}/cover`, { method: 'PUT', body: png, headers: { 'Content-Type': 'image/png' } }); } catch (e) { console.warn('cover', e); }
       } catch (e) { alert(e.message); }
@@ -108,20 +175,28 @@ export function Library() {
       <input ref={fileRef} type="file" accept=".pdf,.epub,application/pdf,application/epub+zip" multiple hidden onChange={(e) => { handleFiles([...e.target.files]); e.target.value = ''; }} />
       <div className="page-head">
         <div>
-          <h1 className="lib-title">{cls ? cls.name : '我的班別'}</h1>
+          <h1 className="lib-title">{onShelf ? '我的書櫃' : cls ? cls.name : '我的班別'}</h1>
+          {onShelf && <p className="lib-sub">{shelf.length} 本電子書 · 你上載的書和你班別的書{editing ? ' · 拖動書本排列次序' : ''}</p>}
           {cls && <p className="lib-sub">{shelf.length} 本電子書{CLASS_CODES && <> · {cls.students.length} 位學生</>}{CLASSES && cls.teachers.length > 0 && <> · 老師：{cls.teachers.join('、')}</>}</p>}
         </div>
-        {cls && (
+        {(cls || onShelf) && (editing ? (
           <div className="head-actions">
-            {CLASS_CODES && <button className="btn" onClick={() => setRoster(true)}><LuKeyRound /> 班別代碼及學生</button>}
-            <button className="btn" onClick={() => nav('/records?c=' + cls.id)}><LuHistory /> 課堂記錄</button>
+            <span className="muted small hide-sm">拖動書本，或用箭咀移動</span>
+            <button className="btn primary" onClick={finishEdit}><LuCheck /> 完成</button>
+          </div>
+        ) : (
+          <div className="head-actions">
+            {cls && CLASS_CODES && <button className="btn" onClick={() => setRoster(true)}><LuKeyRound /> 班別代碼及學生</button>}
+            {cls && <button className="btn" onClick={() => nav('/records?c=' + cls.id)}><LuHistory /> 課堂記錄</button>}
+            {shelf.length > 1 && <button className="btn" onClick={startEdit}><LuArrowUpDown /> 整理次序</button>}
             <button className="btn primary" onClick={() => fileRef.current.click()}><LuUpload /> 上載電子書</button>
           </div>
-        )}
+        ))}
       </div>
 
-      {classes && (classes.length > 1 || (CAN_CREATE_CLASS && classes.length > 0)) && (
+      {classes && (MY_SHELF || classes.length > 1 || (CAN_CREATE_CLASS && classes.length > 0)) && !editing && (
         <div className="class-tabs" role="tablist" aria-label="班別">
+          {MY_SHELF && <button role="tab" aria-selected={onShelf} className={'class-tab shelf-tab' + (onShelf ? ' on' : '')} onClick={() => setSel(SHELF)}><LuLibrary /> 我的書櫃</button>}
           {classes.map((c) => (
             <button key={c.id} role="tab" aria-selected={c.id === cls?.id} className={'class-tab' + (c.id === cls?.id ? ' on' : '')} onClick={() => setSel(c.id)}>
               {c.name}
@@ -137,7 +212,14 @@ export function Library() {
         <div key={u.id} className="upload-row"><span>{u.name}</span><div className="progress"><i style={{ width: u.p * 100 + '%' }} /></div><span className="muted">{u.step || Math.round(u.p * 100) + '%'}</span></div>
       ))}
 
-      {classes && classes.length === 0 && (
+      {onShelf && classes && shelf.length === 0 && !uploads.length && (
+        <div className="empty" onClick={() => fileRef.current.click()}>
+          <LuUpload />
+          <h3>你的書櫃還沒有書</h3>
+          <p>把出版社提供的 PDF 或 EPUB 檔案拖到這裏，或按此選擇檔案。上載後可以把書加入你的班別。{classes.length === 0 && CAN_CREATE_CLASS && ' 你亦需要先「新增班別」才可以上課。'}</p>
+        </div>
+      )}
+      {classes && classes.length === 0 && !MY_SHELF && (
         <div className="empty">
           <LuUsers />
           <h3>你還未有任何班別</h3>
@@ -192,6 +274,31 @@ export function Library() {
         </div>
       )}
 
+      {pick && (
+        <div className="modal-bg" onClick={() => setPick(null)}>
+          <div className="modal narrow" onClick={(e) => e.stopPropagation()}>
+            <button className="icon-btn close" onClick={() => setPick(null)} aria-label="關閉"><LuX /></button>
+            <h2>{pick.mode === 'assign' ? '加入／移出班別' : pick.mode === 'teach' ? '在哪一班上課？' : '在哪一班備課？'}</h2>
+            <p className="muted">「{pick.book.title}」{pick.mode === 'assign' ? '：按班別加入或移出。' : '：選擇班別。未有這本書的班別會自動加入這本書。'}</p>
+            {(classes || []).length === 0 ? <p className="notice">你還未有班別。{CAN_CREATE_CLASS && '請先按「新增班別」。'}</p> : (
+              <ul className="pick-list">
+                {classes.map((c) => {
+                  const has = c.books.includes(pick.book.id);
+                  return (
+                    <li key={c.id}>
+                      <button onClick={async () => { await openIn(pick.book, pick.mode, c); if (pick.mode === 'assign') setPick((p) => p && { ...p }); else setPick(null); }}>
+                        <span><b>{c.name}</b>{c.live?.[pick.book.id] && <span className="live-tag inline"><LuRadio /> 上課中</span>}</span>
+                        {pick.mode === 'assign' ? <span className={'pill ' + (has ? 'on' : '')}>{has ? <><LuCheck /> 已加入</> : '加入'}</span> : <span className="muted small">{has ? '' : '會加入這本書'}</span>}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        </div>
+      )}
+
       {newCls !== null && (
         <div className="modal-bg" onClick={() => setNewCls(null)}>
           <form className="modal narrow" onClick={(e) => e.stopPropagation()} onSubmit={createCls}>
@@ -206,28 +313,51 @@ export function Library() {
         </div>
       )}
 
-      <div className={'shelf' + (drag ? ' drag' : '')}>
-        {shelf.map((b) => {
-          const live = cls.live?.[b.id];
-          const q = `?c=${cls.id}`;
+      <div className={'shelf' + (drag ? ' drag' : '') + (editing ? ' editing' : '')}>
+        {shelf.map((b, i) => {
+          const live = cls ? cls.live?.[b.id] : classesOf(b).map((c) => c.live?.[b.id]).find(Boolean);
+          const q = cls ? `?c=${cls.id}` : '';
+          const inCls = onShelf ? classesOf(b) : [];
+          if (editing) {
+            return (
+              <article key={b.id} ref={(el) => { cardRefs.current[b.id] = el; }} className={'book-card edit' + (dragging === b.id ? ' dragging' : '')}
+                onPointerDown={(e) => onCardDown(e, b.id)} onPointerMove={onCardMove} onPointerUp={onCardUp} onPointerCancel={onCardUp}>
+                <div className="cover">
+                  {b.hasCover ? <img src={coverUrl(b)} alt="" draggable={false} /> : <div className="cover-ph"><span>{b.title}</span></div>}
+                  <span className="grip"><LuGripVertical /></span>
+                  <span className="order-no">{i + 1}</span>
+                </div>
+                <div className="book-info">
+                  <h3 title={b.title}>{b.title}</h3>
+                  <div className="book-actions">
+                    <button className="btn small" disabled={i === 0} onPointerDown={(e) => e.stopPropagation()} onClick={() => moveBy(b.id, -1)} aria-label="向前移">←</button>
+                    <button className="btn small" disabled={i === shelf.length - 1} onPointerDown={(e) => e.stopPropagation()} onClick={() => moveBy(b.id, 1)} aria-label="向後移">→</button>
+                  </div>
+                </div>
+              </article>
+            );
+          }
           return (
             <article key={b.id} className="book-card">
-              <div className="cover" onClick={() => nav(`/prep/${b.id}${q}`)}>
+              <div className="cover" onClick={() => (cls ? nav(`/prep/${b.id}${q}`) : shelfGo(b, 'prep'))}>
                 {b.hasCover ? <img src={coverUrl(b)} alt="" /> : <div className="cover-ph"><span>{b.title}</span></div>}
                 <span className={'fmt ' + b.format}>{b.format.toUpperCase()}</span>
                 {live && <span className="live-tag"><LuRadio /> 上課中 {fmtCode(live)}</span>}
               </div>
               <div className="book-info">
                 <h3 title={b.title}>{b.title}</h3>
+                {onShelf && <p className="in-classes">{inCls.length ? inCls.map((c) => c.name).join('、') : '未加入班別'}</p>}
                 <div className="book-actions">
-                  <button className="btn primary small" onClick={() => nav(`/teach/${b.id}${q}`)}><LuRadio /> {live ? '返回課堂' : '開始上課'}</button>
-                  <button className="btn small" onClick={() => nav(`/prep/${b.id}${q}`)}><LuPencil /> 備課</button>
+                  <button className="btn primary small" onClick={() => (cls ? nav(`/teach/${b.id}${q}`) : shelfGo(b, 'teach'))}><LuRadio /> {live ? '返回課堂' : '開始上課'}</button>
+                  <button className="btn small" onClick={() => (cls ? nav(`/prep/${b.id}${q}`) : shelfGo(b, 'prep'))}><LuPencil /> 備課</button>
                   <div className="menu-wrap">
                     <button className="icon-btn" onClick={(e) => { e.stopPropagation(); setMenu(menu === b.id ? null : b.id); }} aria-label="更多"><LuEllipsis /></button>
                     {menu === b.id && (
                       <div className="menu" onClick={(e) => e.stopPropagation()}>
                         {canEdit(b) && <button onClick={() => { setMenu(null); rename(b); }}><LuPencil /> 重新命名</button>}
-                        {CLASSES && <button onClick={() => { setMenu(null); unassign(b); }}><LuCircleMinus /> 從這個班別移除</button>}
+                        {onShelf && <button onClick={() => { setMenu(null); setPick({ book: b, mode: 'assign' }); }}><LuUsers /> 加入／移出班別</button>}
+                        {CLASSES && cls && <button onClick={() => { setMenu(null); unassign(b); }}><LuCircleMinus /> 從這個班別移除</button>}
+                        {shelf.length > 1 && <button onClick={() => { setMenu(null); startEdit(); }}><LuArrowUpDown /> 整理次序</button>}
                         {canEdit(b) && <button className="danger" onClick={() => { setMenu(null); remove(b); }}><LuTrash2 /> 刪除書本</button>}
                       </div>
                     )}

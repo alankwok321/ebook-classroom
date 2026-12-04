@@ -453,6 +453,17 @@ export const deleteClass = wrap(async (id) => {
   await update(R(), { ['classes/' + id]: null, ['annotations/' + id]: null, ...(code ? { ['classCodes/' + code]: null } : {}) });
 });
 export const setClassTeacher = wrap(async (classId, email, on) => { await needAdmin(); await set(R(`classes/${classId}/teachers/${emailKey(email)}`), on ? true : null); });
+// the teacher's own book order (one list, used by 我的書櫃 and every class shelf)
+export const getShelfOrder = wrap(async () => {
+  const me = await getMe(); if (!me?.isTeacher) return [];
+  const v = (await get(R('teacherShelf/' + me.key + '/order')).catch(() => null))?.val();
+  return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [];
+});
+export const saveShelfOrder = wrap(async (ids) => {
+  const me = await getMe(); if (!me?.isTeacher) throw err(401, '請先登入');
+  await set(R('teacherShelf/' + me.key + '/order'), ids.slice(0, 2000));
+});
+export const MY_SHELF = true;
 export const setClassBook = wrap(async (classId, bookId, on) => { await set(R(`classes/${classId}/books/${bookId}`), on ? true : null); });
 
 export const listTeachers = wrap(async () => {
