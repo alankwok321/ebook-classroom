@@ -37,10 +37,10 @@ export function StudentHome() {
       await load();
     } catch (er) { setJErr(er.message); } finally { setJBusy(false); }
   };
-  useEffect(() => { if (!jName) setJName(cls?.myName || acct?.name || ''); }, [cls?.myName, acct?.name]); // eslint-disable-line
   useEffect(() => { load(); }, []);
   const cls = useMemo(() => classes?.find((c) => c.id === sel) || classes?.[0] || null, [classes, sel]);
   useEffect(() => { if (cls) localStorage.setItem('ebook.sclass', cls.id); }, [cls?.id]);
+  useEffect(() => { if (!jName) setJName(cls?.myName || acct?.name || ''); }, [cls?.myName, acct?.name]); // eslint-disable-line
 
   // live lessons update by themselves when the teacher starts or ends a lesson
   useEffect(() => {
