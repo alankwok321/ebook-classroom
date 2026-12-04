@@ -426,3 +426,11 @@ img.avatar { object-fit: cover; padding: 0; }
 .book-head-main b { font-size: 19px; }
 .one-login h2 { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -.02em; }
 .one-login .btn { margin-top: 10px; }
+
+/* book card buttons: never wider than the card (開始上課 on its own row, 備課 + ··· below) */
+.book-card { min-width: 0; }
+.book-actions { flex-wrap: wrap; }
+.book-actions > .btn { justify-content: center; white-space: nowrap; }
+.book-actions > .btn.primary { flex: 1 1 100%; }
+.book-actions > .btn:not(.primary) { flex: 1 1 auto; }
+.book-actions .menu-wrap { flex: none; }
