@@ -478,3 +478,5 @@ img.avatar { object-fit: cover; padding: 0; }
 .people-col .invite-box { background: var(--card, #fff); box-shadow: 0 1px 2px rgba(0,0,0,.05); }
 .people-col .big-code { font-size: 54px; }
 .people-col .modal-foot { justify-content: flex-start; margin-top: 28px; }
+.people-col .join-url { justify-content: flex-start; max-width: 560px; }
+.people-col p.center { text-align: left; }
