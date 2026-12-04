@@ -51,7 +51,8 @@ export function Library() {
   const [uploads, setUploads] = useState([]);
   const [menu, setMenu] = useState(null);
   const [drag, setDrag] = useState(false);
-  const [roster, setRoster] = useState(false);
+  const [roster, setRosterRaw] = useState(() => localStorage.getItem('ebook.view') === 'people');
+  const setRoster = (v) => { setRosterRaw(v); try { localStorage.setItem('ebook.view', v ? 'people' : 'books'); } catch {} };
   const [newCls, setNewCls] = useState(null); // null = closed, string = name being typed
   const [newErr, setNewErr] = useState('');
   const [order, setOrder] = useState([]); // the teacher's own book order
@@ -163,6 +164,7 @@ export function Library() {
 
   const handleFiles = async (files) => {
     if (!cls && !onShelf) return;
+    setRoster(false);
     for (const file of files) {
       if (!/\.(pdf|epub)$/i.test(file.name)) { alert(`「${file.name}」不是 PDF 或 EPUB 檔案`); continue; }
       const id = Math.random();
@@ -200,9 +202,8 @@ export function Library() {
           </div>
         ) : (
           <div className="head-actions">
-            {cls && CLASS_CODES && <button className="btn" onClick={() => setRoster(true)}><LuUsers /> 學生</button>}
             {cls && <button className="btn" onClick={() => nav('/records?c=' + cls.id)}><LuHistory /> 課堂記錄</button>}
-            {shelf.length > 1 && <button className="btn" onClick={startEdit}><LuArrowUpDown /> 整理次序</button>}
+            {shelf.length > 1 && !(roster && cls) && <button className="btn" onClick={startEdit}><LuArrowUpDown /> 整理次序</button>}
             <button className="btn primary" onClick={() => fileRef.current.click()}><LuUpload /> 上載電子書</button>
           </div>
         ))}
@@ -218,6 +219,13 @@ export function Library() {
             </button>
           ))}
           {CAN_CREATE_CLASS && <button className="class-tab add" onClick={() => { setNewErr(''); setNewCls(''); }}><LuPlus /> 新增班別</button>}
+        </div>
+      )}
+
+      {cls && CLASS_CODES && !editing && (
+        <div className="view-tabs" role="tablist" aria-label="班別內容">
+          <button role="tab" aria-selected={!roster} className={!roster ? 'on' : ''} onClick={() => setRoster(false)}><LuLibrary /> 書本 <span className="count">{shelf.length}</span></button>
+          <button role="tab" aria-selected={roster} className={roster ? 'on' : ''} onClick={() => setRoster(true)}><LuUsers /> 學生 <span className="count">{cls.students.length}</span></button>
         </div>
       )}
 
@@ -242,7 +250,7 @@ export function Library() {
             : <p>請聯絡管理員把你加入班別。</p>}
         </div>
       )}
-      {cls && shelf.length === 0 && !uploads.length && (
+      {cls && !roster && shelf.length === 0 && !uploads.length && (
         <div className="empty" onClick={() => fileRef.current.click()}>
           <LuUpload />
           <h3>{cls.name} 還沒有電子書</h3>
@@ -250,11 +258,9 @@ export function Library() {
         </div>
       )}
 
-      {roster && cls && (
-        <div className="modal-bg" onClick={() => setRoster(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <button className="icon-btn close" onClick={() => setRoster(false)} aria-label="關閉"><LuX /></button>
-            <h2>{cls.name}</h2>
+      {roster && cls && !editing && (
+        <section className="people-page">
+          <div className="people-col">
             {INVITES && (
               <div className="invite-box">
                 <h3 className="sub-h"><LuUserPlus /> 用電郵加入學生</h3>
@@ -305,7 +311,7 @@ export function Library() {
               </div>
             )}
           </div>
-        </div>
+        </section>
       )}
 
       {pick && (
@@ -347,7 +353,7 @@ export function Library() {
         </div>
       )}
 
-      <div className={'shelf' + (drag ? ' drag' : '') + (editing ? ' editing' : '')}>
+      <div className={'shelf' + (drag ? ' drag' : '') + (editing ? ' editing' : '')} hidden={!!(roster && cls && !editing)}>
         {shelf.map((b, i) => {
           const live = cls ? cls.live?.[b.id] : classesOf(b).map((c) => c.live?.[b.id]).find(Boolean);
           const q = cls ? `?c=${cls.id}` : '';
