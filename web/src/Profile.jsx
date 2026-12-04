@@ -21,7 +21,7 @@ export function Profile() {
   }, []);
 
   const home = () => nav(p && p.role !== 'student' ? '/library' : '/student');
-  const dirty = p && (name.trim() !== (p.name || '') || classNo !== (p.classNo || ''));
+  const dirty = p && name.trim() !== (p.name || '');
   const save = async (e) => {
     e.preventDefault(); setMsg(''); setErr(''); setBusy(true);
     try {
@@ -56,16 +56,23 @@ export function Profile() {
             <div className="field">
               <label htmlFor="pf-name">顯示名稱</label>
               <input id="pf-name" value={name} onChange={(e) => { setName(e.target.value); setMsg(''); }} maxLength={30} placeholder="例如：陳小明" />
-              <p className="hint">{p.role === 'student' ? '老師在學生名單和課堂出席中會看到這個名稱。' : '學生和其他老師會看到這個名稱。'}{p.googleName && name.trim() !== p.googleName && <> <button type="button" className="link" onClick={() => setName(p.googleName)}>改回 Google 名稱（{p.googleName}）</button></>}</p>
+              {p.googleName && name.trim() !== p.googleName && <p className="hint"><button type="button" className="link" onClick={() => setName(p.googleName)}>改回 Google 名稱（{p.googleName}）</button></p>}
             </div>
 
-            {p.role === 'student' && (
-              <div className="field">
-                <label htmlFor="pf-no">班號（可不填）</label>
-                <input id="pf-no" className="short" value={classNo} onChange={(e) => { setClassNo(e.target.value.replace(/[^0-9A-Za-z]/g, '').slice(0, 6)); setMsg(''); }} inputMode="numeric" placeholder="例如：12" />
-                <p className="hint">老師的學生名單會按班號排列。</p>
-              </div>
-            )}
+            <div className="field readonly">
+              <label>{p.role === 'student' ? '我的班別' : '任教班別'}</label>
+              {(() => {
+                const list = p.role === 'student' ? p.joined : p.teach;
+                const extra = p.role !== 'student' ? p.joined : [];
+                if (!list.length && !extra.length) return <p className="muted">{p.role === 'student' ? '還未加入任何班別。' : '還未有任教班別。'}</p>;
+                return (
+                  <div className="class-chips">
+                    {list.map((c) => <button type="button" key={c.id} className="class-chip" onClick={() => nav(p.role === 'student' ? '/student' : '/library')}>{c.name}</button>)}
+                    {extra.map((c) => <span key={'j' + c.id} className="class-chip ghost" title="以學生身份加入">{c.name}（學生）</span>)}
+                  </div>
+                );
+              })()}
+            </div>
 
             <div className="field readonly">
               <label>Google 帳戶</label>

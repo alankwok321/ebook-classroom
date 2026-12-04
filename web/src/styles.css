@@ -494,3 +494,6 @@ button.link:hover { text-decoration: underline; }
 .field.readonly p { margin: 0; font-size: 15px; }
 .profile-actions { display: flex; justify-content: flex-end; }
 .class-no { display: inline-block; min-width: 22px; margin-right: 6px; padding: 0 5px; border-radius: 6px; background: rgba(120,120,128,.14); font-size: 12px; font-weight: 600; text-align: center; color: var(--label2, #6e6e73); }
+.class-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.class-chip { font: inherit; font-size: 14px; font-weight: 600; padding: 6px 12px; border-radius: 16px; border: 0; background: rgba(0,122,255,.1); color: var(--accent, #007aff); cursor: pointer; }
+.class-chip.ghost { background: rgba(120,120,128,.12); color: var(--label2, #6e6e73); cursor: default; }

@@ -111,8 +111,19 @@ export async function myName() {
 }
 export const getProfile = wrap(async () => {
   const me = await getMe(); if (!me) throw err(401, '請先用 Google 帳戶登入', 'signin');
-  const classes = Object.keys((await get(R('studentClasses/' + me.uid)).catch(() => null))?.val() || {});
-  return { ...me, role: me.isAdmin ? 'admin' : me.isTeacher ? 'teacher' : 'student', studentClasses: classes };
+  // the classes this user is in: classes they teach (teachers) and classes they joined (students)
+  const teach = [];
+  if (me.isTeacher) {
+    try { teach.push(...(await listClasses()).map((c) => ({ id: c.id, name: c.name }))); } catch {}
+  }
+  const joined = [];
+  for (const cid of Object.keys((await get(R('studentClasses/' + me.uid)).catch(() => null))?.val() || {})) {
+    try {
+      if (!(await get(R(`classes/${cid}/students/${me.uid}`))).exists()) continue;
+      joined.push({ id: cid, name: (await get(R(`classes/${cid}/name`))).val() || '班別' });
+    } catch {}
+  }
+  return { ...me, role: me.isAdmin ? 'admin' : me.isTeacher ? 'teacher' : 'student', teach, joined };
 });
 export const saveProfile = wrap(async ({ name, classNo }) => {
   const me = await getMe(); if (!me) throw err(401, '請先用 Google 帳戶登入', 'signin');
