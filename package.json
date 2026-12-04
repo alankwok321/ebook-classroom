@@ -10,7 +10,8 @@
     "start": "node server/index.js",
     "build:demo": "node scripts/build-demo.mjs",
     "build:firebase": "node scripts/build.mjs --firebase",
-    "vercel-build": "node scripts/build.mjs --firebase && node scripts/build-demo.mjs && cp -r web/demo-dist web/dist/demo"
+    "vercel-build": "node scripts/smoke-firebase.mjs && node scripts/build.mjs --firebase && node scripts/build-demo.mjs && cp -r web/demo-dist web/dist/demo",
+    "check": "node scripts/smoke-firebase.mjs"
   },
   "engines": {
     "node": ">=22"
