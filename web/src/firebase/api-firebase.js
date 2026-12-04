@@ -93,7 +93,7 @@ async function roleOf() {
   if (me.isTeacher) {
     set(R('teacherNames/' + me.key), { name: me.name, email: me.email }).catch(() => {});
     auth.token = me.uid;
-  } else auth.token = '';
+  } else { auth.token = ''; await acceptInvites().catch(() => 0); }
   return { ...me, role: me.isTeacher ? 'teacher' : 'student' };
 }
 export async function signIn() {
@@ -401,7 +401,7 @@ export const listClasses = wrap(async ({ all = false } = {}) => {
   const me = await getMe(); if (!me?.isTeacher) throw err(401, '請先登入');
   const raw = (await get(R('classes'))).val() || {};
   return Object.entries(raw).map(([id, c]) => ({ id, name: c.name || '未命名班別', createdAt: c.createdAt || 0, teachers: Object.keys(c.teachers || {}).map(keyToEmail), books: Object.keys(c.books || {}), live: c.live || {}, joinCode: c.joinCode || '', createdBy: c.createdBy ? keyToEmail(c.createdBy) : '',
-      students: Object.entries(c.students || {}).map(([uid, s]) => ({ uid, name: s.name || '學生', email: s.email || '', joinedAt: s.joinedAt || 0 })).sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant')) }))
+      students: Object.entries(c.students || {}).map(([uid, s]) => ({ uid, name: s.name || '學生', email: s.email || '', joinedAt: s.joinedAt || 0, byInvite: s.code === 'invite' })).sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant')), invites: Object.values(c.invites || {}).map((v) => ({ email: v.email, at: v.at || 0 })).sort((a, b) => a.email.localeCompare(b.email)) }))
     .filter((c) => (all && me.isAdmin) || c.teachers.includes(me.email))
     .sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'));
 });
@@ -435,6 +435,43 @@ export const resetClassCode = wrap(async (cid) => {
   return code;
 });
 export const removeStudent = wrap(async (cid, uid) => { await remove(R(`classes/${cid}/students/${uid}`)); });
+// add students by their Google email, like Google Classroom: they are in the class the next time they sign in
+const EMAIL_RE = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
+export const INVITES = true;
+export function parseEmails(text) {
+  const all = String(text || '').toLowerCase().split(/[\s,;，；、]+/).map((x) => x.replace(/^<|>$/g, '')).filter(Boolean);
+  return { ok: [...new Set(all.filter((x) => EMAIL_RE.test(x)))], bad: all.filter((x) => !EMAIL_RE.test(x)) };
+}
+export const inviteStudents = wrap(async (cid, emails) => {
+  const u = {}, now = Date.now();
+  for (const e of emails.slice(0, 200)) { const k = emailKey(e); u[`classes/${cid}/invites/${k}`] = { email: e, at: now }; u[`studentInvites/${k}/${cid}`] = true; }
+  if (Object.keys(u).length) await update(R(), u);
+  return emails.length;
+});
+export const removeInvite = wrap(async (cid, email) => {
+  const k = emailKey(email);
+  await update(R(), { [`classes/${cid}/invites/${k}`]: null, [`studentInvites/${k}/${cid}`]: null });
+});
+// called when a student signs in: join every class a teacher added them to
+export async function acceptInvites() {
+  const u = await currentUser(); if (!u || u.isAnonymous || !u.email) return 0;
+  const k = emailKey(u.email);
+  let cids = [];
+  try { cids = Object.keys((await get(R('studentInvites/' + k))).val() || {}); } catch { return 0; }
+  let n = 0;
+  for (const cid of cids) {
+    try {
+      const mine = R(`classes/${cid}/students/${u.uid}`);
+      if (!(await get(mine).catch(() => null))?.exists()) {
+        await set(mine, { name: (u.displayName || u.email.split('@')[0]).slice(0, 30), email: u.email.toLowerCase(), code: 'invite', joinedAt: Date.now() });
+        n++;
+      }
+      await set(R(`studentClasses/${u.uid}/${cid}`), true);
+      await update(R(), { [`classes/${cid}/invites/${k}`]: null, [`studentInvites/${k}/${cid}`]: null });
+    } catch (e) { console.warn('invite', cid, e); }
+  }
+  return n;
+}
 // teachers (and admins) can create their own classes; they are added as the class teacher
 export const createMyClass = wrap(async (name) => {
   const me = await getMe(); if (!me?.isTeacher) throw err(401, '請先登入');
@@ -538,6 +575,7 @@ export async function hasStudentClasses() {
 }
 export const myStudentClasses = wrap(async () => {
   const u = await currentUser(); if (!u || u.isAnonymous) return [];
+  await acceptInvites().catch(() => 0);
   const ids = Object.keys((await get(R('studentClasses/' + u.uid))).val() || {});
   const out = [];
   for (const cid of ids) {

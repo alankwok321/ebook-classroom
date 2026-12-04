@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { LuUpload, LuRadio, LuPencil, LuTrash2, LuEllipsis, LuHistory, LuCircleMinus, LuUsers, LuShieldCheck, LuKeyRound, LuX, LuRefreshCw, LuCopy, LuPlus, LuLibrary, LuArrowUpDown, LuCheck, LuGripVertical } from 'react-icons/lu';
-import { api, auth, uploadBook, coverUrl, getMe, listClasses, listAllBooks, setClassBook, CLASSES, CLASS_CODES, resetClassCode, removeStudent, CAN_CREATE_CLASS, createMyClass, saveClass, deleteClass, MY_SHELF, getShelfOrder, saveShelfOrder } from './api.js';
+import { LuUpload, LuRadio, LuPencil, LuTrash2, LuEllipsis, LuHistory, LuCircleMinus, LuUsers, LuShieldCheck, LuKeyRound, LuX, LuRefreshCw, LuCopy, LuPlus, LuLibrary, LuArrowUpDown, LuCheck, LuGripVertical, LuMail, LuUserPlus, LuClock } from 'react-icons/lu';
+import { api, auth, uploadBook, coverUrl, getMe, listClasses, listAllBooks, setClassBook, CLASSES, CLASS_CODES, resetClassCode, removeStudent, CAN_CREATE_CLASS, createMyClass, saveClass, deleteClass, MY_SHELF, getShelfOrder, saveShelfOrder, INVITES, parseEmails, inviteStudents, removeInvite } from './api.js';
 import { nav } from './router.js';
 import { fmtCode } from './lessons.jsx';
 import { AppNav } from './AppNav.jsx';
@@ -56,6 +56,20 @@ export function Library() {
   const [newErr, setNewErr] = useState('');
   const [order, setOrder] = useState([]); // the teacher's own book order
   const [editing, setEditing] = useState(null); // ids being rearranged, or null
+  const [inviteText, setInviteText] = useState('');
+  const [inviteMsg, setInviteMsg] = useState('');
+  const doInvite = async () => {
+    const { ok, bad } = parseEmails(inviteText);
+    const already = new Set([...cls.students.map((x) => x.email), ...cls.invites.map((x) => x.email)]);
+    const fresh = ok.filter((e) => !already.has(e));
+    if (!ok.length) { setInviteMsg(bad.length ? `電郵格式不正確：${bad.slice(0, 3).join('、')}` : '請輸入學生的 Google 電郵'); return; }
+    try {
+      await inviteStudents(cls.id, fresh);
+      setInviteText('');
+      setInviteMsg([fresh.length ? `已加入 ${fresh.length} 位學生。他們用這個電郵登入後就會在班內。` : '', ok.length - fresh.length ? `${ok.length - fresh.length} 個電郵已在名單內。` : '', bad.length ? `略過格式不正確的：${bad.slice(0, 3).join('、')}${bad.length > 3 ? '…' : ''}` : ''].filter(Boolean).join(' '));
+      await load();
+    } catch (e) { setInviteMsg(e.message); }
+  };
   const [pick, setPick] = useState(null); // { book, mode: 'teach' | 'prep' | 'assign' } — choose a class from 我的書櫃
   const createCls = async (e) => {
     e.preventDefault(); setNewErr('');
@@ -186,7 +200,7 @@ export function Library() {
           </div>
         ) : (
           <div className="head-actions">
-            {cls && CLASS_CODES && <button className="btn" onClick={() => setRoster(true)}><LuKeyRound /> 班別代碼及學生</button>}
+            {cls && CLASS_CODES && <button className="btn" onClick={() => setRoster(true)}><LuUsers /> 學生</button>}
             {cls && <button className="btn" onClick={() => nav('/records?c=' + cls.id)}><LuHistory /> 課堂記錄</button>}
             {shelf.length > 1 && <button className="btn" onClick={startEdit}><LuArrowUpDown /> 整理次序</button>}
             <button className="btn primary" onClick={() => fileRef.current.click()}><LuUpload /> 上載電子書</button>
@@ -241,7 +255,39 @@ export function Library() {
           <div className="modal" onClick={(e) => e.stopPropagation()}>
             <button className="icon-btn close" onClick={() => setRoster(false)} aria-label="關閉"><LuX /></button>
             <h2>{cls.name}</h2>
-            <p className="muted">學生在首頁選「學生」，用 Google 帳戶登入，再輸入班別代碼就會加入這個班別。之後老師上課時，課堂會自動出現在學生的「我的班別」。</p>
+            {INVITES && (
+              <div className="invite-box">
+                <h3 className="sub-h"><LuUserPlus /> 用電郵加入學生</h3>
+                <p className="muted small">輸入學生的 Google 電郵（可以一次貼上多個，每行一個，或由試算表複製一整欄）。學生用這個電郵登入後，就會自動在這個班別內，不用輸入班別代碼。</p>
+                <textarea value={inviteText} onChange={(e) => { setInviteText(e.target.value); setInviteMsg(''); }} rows={3} placeholder={'chan.siuming@school.edu.hk\nwong.taiman@school.edu.hk'} />
+                <div className="invite-row">
+                  <span className="muted small">{inviteText.trim() ? `${parseEmails(inviteText).ok.length} 個電郵` : ''}</span>
+                  <button className="btn primary small" disabled={!inviteText.trim()} onClick={doInvite}><LuUserPlus /> 加入學生</button>
+                </div>
+                {inviteMsg && <p className="notice small">{inviteMsg}</p>}
+              </div>
+            )}
+            <h3 className="sub-h">學生（{cls.students.length}{INVITES && cls.invites.length ? ` · 另有 ${cls.invites.length} 位未登入` : ''}）</h3>
+            {cls.students.length === 0 && !(INVITES && cls.invites.length) ? <p className="muted small">還沒有學生。</p> : (
+              <ul className="rec-list">
+                {cls.students.map((s) => (
+                  <li key={s.uid}>
+                    <span className="avatar sm">{s.name.slice(0, 1)}</span>
+                    <div><strong>{s.name}</strong><span className="muted small">{[s.email, s.joinedAt ? '加入於 ' + new Date(s.joinedAt).toLocaleDateString('zh-HK') : ''].filter(Boolean).join(' · ')}</span></div>
+                    <button className="icon-btn danger" title="移出班別" aria-label={'移出 ' + s.name} onClick={async () => { if (confirm(`把 ${s.name} 移出 ${cls.name}？`)) { try { await removeStudent(cls.id, s.uid); await load(); } catch (e) { alert(e.message); } } }}><LuTrash2 /></button>
+                  </li>
+                ))}
+                {INVITES && cls.invites.map((v) => (
+                  <li key={'i' + v.email} className="pending">
+                    <span className="avatar sm ghost"><LuMail /></span>
+                    <div><strong>{v.email}</strong><span className="muted small"><LuClock /> 已加入名單，等待學生第一次登入</span></div>
+                    <button className="icon-btn danger" title="從名單移除" aria-label={'移除 ' + v.email} onClick={async () => { try { await removeInvite(cls.id, v.email); await load(); } catch (e) { alert(e.message); } }}><LuTrash2 /></button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <h3 className="sub-h">班別代碼</h3>
+            <p className="muted small">學生亦可以自己登入，再輸入班別代碼加入。</p>
             {cls.joinCode ? (
               <>
                 <div className="big-code">{fmtCode(cls.joinCode)}</div>
@@ -252,18 +298,6 @@ export function Library() {
               </>
             ) : <p className="notice">這個班別還沒有班別代碼。</p>}
             <p className="center"><button className="btn small" onClick={async () => { if (!cls.joinCode || confirm('換一個新的班別代碼？舊代碼會失效，但已加入的學生不受影響。')) { try { await resetClassCode(cls.id); await load(); } catch (e) { alert(e.message); } } }}><LuRefreshCw /> {cls.joinCode ? '更換代碼' : '產生班別代碼'}</button></p>
-            <h3 className="sub-h">學生（{cls.students.length}）</h3>
-            {cls.students.length === 0 ? <p className="muted small">還沒有學生加入。</p> : (
-              <ul className="rec-list">
-                {cls.students.map((s) => (
-                  <li key={s.uid}>
-                    <span className="avatar sm">{s.name.slice(0, 1)}</span>
-                    <div><strong>{s.name}</strong><span className="muted small">{[s.email, s.joinedAt ? '加入於 ' + new Date(s.joinedAt).toLocaleDateString('zh-HK') : ''].filter(Boolean).join(' · ')}</span></div>
-                    <button className="icon-btn danger" title="移出班別" aria-label={'移出 ' + s.name} onClick={async () => { if (confirm(`把 ${s.name} 移出 ${cls.name}？`)) { try { await removeStudent(cls.id, s.uid); await load(); } catch (e) { alert(e.message); } } }}><LuTrash2 /></button>
-                  </li>
-                ))}
-              </ul>
-            )}
             {CAN_CREATE_CLASS && (
               <div className="modal-foot">
                 <button className="btn small" onClick={renameCls}><LuPencil /> 重新命名班別</button>

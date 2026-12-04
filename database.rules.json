@@ -50,11 +50,18 @@
           ".write": "(auth != null && auth.token.email_verified == true && root.child('admins').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true) || (auth != null && auth.token.email_verified == true && root.child('classes').child($classId).child('teachers').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true)",
           "$uid": {
             ".read": "auth != null && auth.uid === $uid",
-            ".write": "auth != null && auth.uid === $uid && (!newData.exists() || (auth.token.firebase.sign_in_provider === 'google.com' && root.child('classCodes').child(newData.child('code').val()).val() === $classId))",
+            ".write": "auth != null && auth.uid === $uid && (!newData.exists() || (auth.token.firebase.sign_in_provider === 'google.com' && ((auth.token.email_verified == true && root.child('classes').child($classId).child('invites').child(auth.token.email.toLowerCase().replace('.', ',')).exists()) || root.child('classCodes').child(newData.child('code').val()).val() === $classId)))",
             ".validate": "!newData.exists() || (newData.child('name').isString() && newData.child('name').val().length > 0 && newData.child('name').val().length <= 30)"
           }
         },
-        ".write": "(auth != null && auth.token.email_verified == true && (root.child('teacherEmails').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true || root.child('admins').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true)) && ((!data.exists() && newData.child('createdBy').val() === auth.token.email.toLowerCase().replace('.', ',') && newData.child('teachers').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true && newData.child('name').isString() && !newData.child('students').exists() && !newData.child('books').exists() && !newData.child('live').exists()) || (!newData.exists() && data.child('createdBy').val() === auth.token.email.toLowerCase().replace('.', ',')))"
+        ".write": "(auth != null && auth.token.email_verified == true && (root.child('teacherEmails').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true || root.child('admins').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true)) && ((!data.exists() && newData.child('createdBy').val() === auth.token.email.toLowerCase().replace('.', ',') && newData.child('teachers').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true && newData.child('name').isString() && !newData.child('students').exists() && !newData.child('books').exists() && !newData.child('live').exists()) || (!newData.exists() && data.child('createdBy').val() === auth.token.email.toLowerCase().replace('.', ',')))",
+        "invites": {
+          ".write": "(auth != null && auth.token.email_verified == true && root.child('admins').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true) || (auth != null && auth.token.email_verified == true && root.child('classes').child($classId).child('teachers').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true)",
+          "$key": {
+            ".write": "auth != null && auth.token.email_verified == true && auth.token.email.toLowerCase().replace('.', ',') === $key && !newData.exists()",
+            ".validate": "!newData.exists() || newData.child('email').isString()"
+          }
+        }
       }
     },
     "studentClasses": {
@@ -112,6 +119,14 @@
       "$key": {
         ".read": "auth != null && auth.token.email_verified == true && auth.token.email.toLowerCase().replace('.', ',') === $key",
         ".write": "auth != null && auth.token.email_verified == true && auth.token.email.toLowerCase().replace('.', ',') === $key && ((auth != null && auth.token.email_verified == true && (root.child('teacherEmails').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true || root.child('admins').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true)))"
+      }
+    },
+    "studentInvites": {
+      "$key": {
+        ".read": "auth != null && auth.token.email_verified == true && auth.token.email.toLowerCase().replace('.', ',') === $key",
+        "$cid": {
+          ".write": "(auth != null && auth.token.email_verified == true && root.child('admins').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true) || (auth != null && auth.token.email_verified == true && root.child('classes').child($cid).child('teachers').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true) || (auth != null && auth.token.email_verified == true && auth.token.email.toLowerCase().replace('.', ',') === $key && !newData.exists())"
+        }
       }
     }
   }

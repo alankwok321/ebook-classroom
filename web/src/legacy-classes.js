@@ -41,3 +41,6 @@ export async function whoAmI() { return null; }
 export const MY_SHELF = false;
 export async function getShelfOrder() { try { return JSON.parse(localStorage.getItem('ebook.order') || '[]'); } catch { return []; } }
 export async function saveShelfOrder(ids) { localStorage.setItem('ebook.order', JSON.stringify(ids)); }
+export const INVITES = false;
+export function parseEmails() { return { ok: [], bad: [] }; }
+export const inviteStudents = NA, removeInvite = NA;

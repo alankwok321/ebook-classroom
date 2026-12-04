@@ -455,3 +455,12 @@ img.avatar { object-fit: cover; padding: 0; }
 .pick-list .pill { font-size: 13px; padding: 4px 10px; border-radius: 12px; background: var(--accent, #007aff); color: #fff; display: inline-flex; align-items: center; gap: 4px; }
 .pick-list .pill.on { background: rgba(52,199,89,.15); color: #248a3d; }
 .live-tag.inline { position: static; margin-left: 8px; display: inline-flex; }
+
+/* add students by email */
+.invite-box { margin: 6px 0 4px; padding: 14px; border-radius: 14px; background: var(--fill, rgba(120,120,128,.08)); }
+.invite-box .sub-h { margin-top: 0; display: flex; align-items: center; gap: 6px; }
+.invite-box textarea { width: 100%; box-sizing: border-box; border-radius: 10px; border: 1px solid var(--sep, rgba(60,60,67,.2)); padding: 10px 12px; font: inherit; font-size: 15px; background: var(--bg, #fff); color: var(--label); resize: vertical; }
+.invite-row { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
+.rec-list li.pending strong { font-weight: 500; }
+.avatar.ghost { background: transparent; border: 1.5px dashed var(--label2, #8e8e93); color: var(--label2, #8e8e93); display: grid; place-items: center; }
+.rec-list li.pending .muted svg { vertical-align: -2px; }
