@@ -499,3 +499,11 @@ button.link:hover { text-decoration: underline; }
 .class-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .class-chip { font: inherit; font-size: 14px; font-weight: 600; padding: 6px 12px; border-radius: 16px; border: 0; background: rgba(0,122,255,.1); color: var(--accent, #007aff); cursor: pointer; }
 .class-chip.ghost { background: rgba(120,120,128,.12); color: var(--label2, #6e6e73); cursor: default; }
+
+.card-head { margin-bottom: 0; }
+.card-toggle { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; text-align: left; background: none; border: 0; padding: 4px 0; cursor: pointer; color: inherit; font: inherit; }
+.card-toggle .chev { flex: none; color: var(--label3); transition: transform .2s; }
+.card.open .card-toggle .chev { transform: rotate(90deg); }
+.card-meta { margin-left: auto; padding-right: 8px; white-space: nowrap; }
+.card-body { padding-top: 6px; }
+@media (max-width: 600px) { .card-meta { display: none; } }

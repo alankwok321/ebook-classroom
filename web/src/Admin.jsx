@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { LuPlus, LuTrash2, LuPencil, LuX, LuUserPlus, LuBookOpen, LuRefreshCw } from 'react-icons/lu';
+import { LuChevronRight, LuPlus, LuTrash2, LuPencil, LuX, LuUserPlus, LuBookOpen, LuRefreshCw } from 'react-icons/lu';
 import { listClasses, listAllBooks, listTeachers, resetClassCode, removeStudent, CLASS_CODES, saveClass, deleteClass, setClassTeacher, setClassBook, addTeacher, removeTeacher, setAdmin, api, coverUrl, CLASSES } from './api.js';
 import { nav } from './router.js';
 import { AppNav } from './AppNav.jsx';
@@ -23,6 +23,7 @@ export function Admin() {
   const [newClass, setNewClass] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [newAdmin, setNewAdmin] = useState(false);
+  const [openId, setOpenId] = useState(null);
 
   useEffect(() => { localStorage.setItem('ebook.adminTab', tab); }, [tab]);
   useEffect(() => { if (me && !me.isAdmin) nav('/library'); }, [me]);
@@ -66,14 +67,18 @@ export function Admin() {
               const freeTeachers = teachers.filter((t) => !c.teachers.includes(t.email));
               const freeBooks = bookList.filter((b) => !c.books.includes(b.id));
               return (
-                <section key={c.id} className="card">
+                <section key={c.id} className={'card' + (openId === c.id ? ' open' : '')}>
                   <div className="card-head">
-                    <h3>{c.name}</h3>
-                    {Object.keys(c.live).length > 0 && <span className="live-text">● 上課中</span>}
-                    <div className="spacer" />
+                    <button type="button" className="card-toggle" aria-expanded={openId === c.id} onClick={() => setOpenId(openId === c.id ? null : c.id)}>
+                      <LuChevronRight className="chev" />
+                      <h3>{c.name}</h3>
+                      {Object.keys(c.live).length > 0 && <span className="live-text">● 上課中</span>}
+                      <span className="muted small card-meta">{c.students.length} 位學生 · {c.teachers.length} 位老師 · {c.books.length} 本書</span>
+                    </button>
                     <button className="icon-btn" title="重新命名" aria-label="重新命名" onClick={() => { const n = prompt('班別名稱', c.name); if (n && n.trim()) run(() => saveClass(c.id, { name: n.trim() })); }}><LuPencil /></button>
                     <button className="icon-btn danger" title="刪除班別" aria-label="刪除班別" onClick={() => { if (confirm(`刪除班別「${c.name}」？班內的老師筆記會刪除；書本和課堂記錄會保留。`)) run(() => deleteClass(c.id)); }}><LuTrash2 /></button>
                   </div>
+                  {openId === c.id && <div className="card-body">
                   {CLASS_CODES && (
                     <div className="card-sec">
                       <span className="sec-label">代碼</span>
@@ -121,6 +126,7 @@ export function Admin() {
                       )}
                     </div>
                   </div>
+                  </div>}
                 </section>
               );
             })}
