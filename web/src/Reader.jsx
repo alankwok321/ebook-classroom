@@ -54,6 +54,7 @@ export function Reader({
   const [spread, setSpread] = useState(() => localStorage.getItem('ebook.spread') || 'auto');
   const [zoom, setZoom] = useState(1);
   const [tool, setTool] = useState('hand');
+  const [popOpen, setPopOpen] = useState(false);
   const [penColor, setPenColor] = useState(PEN_COLORS[0]);
   const [hlColor, setHlColor] = useState(HL_COLORS[0]);
   const [sizeIdx, setSizeIdx] = useState(1);
@@ -267,7 +268,7 @@ export function Reader({
         {canDraw && (
           <nav className="toolrail" aria-label="工具">
             {tools.map(([id, Icon, label]) => (
-              <button key={id} className={'tool' + (tool === id ? ' on' : '')} onClick={() => setTool(id)} title={label} aria-label={label}>
+              <button key={id} className={'tool' + (tool === id ? ' on' : '')} onClick={() => { if (tool === id) setPopOpen((o) => !o); else { setTool(id); setPopOpen(true); } }} title={label} aria-label={label}>
                 <Icon />
                 {id !== 'hand' && (id === 'pen' || id === 'hl' || id === 'line' || id === 'rect') && tool === id && <i className="dot" style={{ background: id === 'hl' ? hlColor : penColor }} />}
               </button>
@@ -275,16 +276,16 @@ export function Reader({
             <div className="rail-sep" />
             <button className="tool" onClick={doUndo} disabled={!undoLen} title="復原" aria-label="復原"><LuUndo2 /></button>
             <button className="tool" onClick={clearPages} title="清除本頁" aria-label="清除本頁"><LuTrash2 /></button>
-            {['pen', 'hl', 'line', 'rect'].includes(tool) && (
+            {popOpen && ['pen', 'hl', 'line', 'rect'].includes(tool) && (
               <div className="tool-pop">
                 <div className="swatches">
                   {(tool === 'hl' ? HL_COLORS : PEN_COLORS).map((c) => (
-                    <button key={c} className={'sw' + (color === c ? ' on' : '')} style={{ background: c }} onClick={() => (tool === 'hl' ? setHlColor(c) : setPenColor(c))} aria-label={'顏色 ' + c} />
+                    <button key={c} className={'sw' + (color === c ? ' on' : '')} style={{ background: c }} onClick={() => { tool === 'hl' ? setHlColor(c) : setPenColor(c); setPopOpen(false); }} aria-label={'顏色 ' + c} />
                   ))}
                 </div>
                 <div className="sizes">
                   {SIZES.map((s, k) => (
-                    <button key={k} className={'sz' + (sizeIdx === k ? ' on' : '')} onClick={() => setSizeIdx(k)} aria-label={'粗幼 ' + (k + 1)}>
+                    <button key={k} className={'sz' + (sizeIdx === k ? ' on' : '')} onClick={() => { setSizeIdx(k); setPopOpen(false); }} aria-label={'粗幼 ' + (k + 1)}>
                       <i style={{ width: 4 + k * 4, height: 4 + k * 4, background: color }} />
                     </button>
                   ))}
