@@ -507,3 +507,5 @@ button.link:hover { text-decoration: underline; }
 .card-meta { margin-left: auto; padding-right: 8px; white-space: nowrap; }
 .card-body { padding-top: 6px; }
 @media (max-width: 600px) { .card-meta { display: none; } }
+.card-preview { padding: 0 0 4px 26px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip.pending { opacity: .7; }
