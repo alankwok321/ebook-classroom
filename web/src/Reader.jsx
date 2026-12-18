@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { LuHand, LuPen, LuHighlighter, LuEraser, LuUndo2, LuTrash2, LuChevronLeft, LuChevronRight, LuZoomIn, LuZoomOut, LuLayoutGrid, LuList, LuSlash, LuSquare, LuCrosshair, LuX, LuBookOpen, LuFile, LuMaximize } from 'react-icons/lu';
+import { LuHand, LuPen, LuHighlighter, LuEraser, LuUndo2, LuTrash2, LuChevronLeft, LuChevronRight, LuZoomIn, LuZoomOut, LuLayoutGrid, LuList, LuSlash, LuSquare, LuCrosshair, LuX, LuBookOpen, LuFile, LuMaximize, LuSparkles } from 'react-icons/lu';
 import { InkLayer } from './ink.jsx';
 
 const PEN_COLORS = ['#e53935', '#1e63d6', '#222222', '#2e9d4b', '#f08c00', '#8e44ad'];
@@ -55,6 +55,9 @@ export function Reader({
   const [zoom, setZoom] = useState(1);
   const [tool, setTool] = useState('hand');
   const [popOpen, setPopOpen] = useState(false);
+  const [flipFx, setFlipFx] = useState(() => localStorage.getItem('ebook.flipfx') !== '0');
+  const spreadRef = useRef(null);
+  const prevPage = useRef(null);
   const [penColor, setPenColor] = useState(PEN_COLORS[0]);
   const [hlColor, setHlColor] = useState(HL_COLORS[0]);
   const [sizeIdx, setSizeIdx] = useState(1);
@@ -77,6 +80,23 @@ export function Reader({
 
   const visKey = pages.join(',');
   useEffect(() => { onVisible?.(pages); }, [visKey]); // eslint-disable-line
+  useEffect(() => { localStorage.setItem('ebook.flipfx', flipFx ? '1' : '0'); }, [flipFx]);
+  // page-turn animation: the new page swings in from the spine side (no remount, so pages are not re-rendered)
+  useEffect(() => {
+    const first = pages[0], was = prevPage.current; prevPage.current = first;
+    const el = spreadRef.current;
+    if (!flipFx || was == null || was === first || !el?.animate) return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    const fwd = first > was;
+    const persp = 'perspective(1600px)';
+    el.style.transformOrigin = fwd ? 'left center' : 'right center';
+    const a = el.animate([
+      { transform: `${persp} rotateY(${fwd ? -42 : 42}deg) translateX(${fwd ? 6 : -6}%)`, opacity: .15, filter: 'brightness(.8)' },
+      { transform: `${persp} rotateY(${fwd ? -10 : 10}deg)`, opacity: .9, filter: 'brightness(.95)', offset: .6 },
+      { transform: `${persp} rotateY(0deg)`, opacity: 1, filter: 'none' },
+    ], { duration: 520, easing: 'cubic-bezier(.2,.7,.2,1)' });
+    return () => a.cancel();
+  }, [visKey, flipFx]); // eslint-disable-line
 
   const go = useCallback((p) => {
     if (navLocked) return;
@@ -252,7 +272,7 @@ export function Reader({
 
         <div className="stage-wrap">
         <main className={'stage' + (zoom > 1.01 ? ' zoomed' : '')} ref={stageRef} onPointerDown={sDown} onPointerUp={sUp} onPointerCancel={sCancel}>
-          <div className="spread" style={{ minHeight: '100%', padding: pad }}>
+          <div className="spread" ref={spreadRef} style={{ minHeight: '100%', padding: pad }}>
             {pages.map((p, k) => {
               const w = ph * src.aspect(p);
               return (
@@ -314,7 +334,8 @@ export function Reader({
         </div>
         {footerExtra}
         <div className="bb-group">
-          <button className="icon-btn" onClick={() => setSpread(double ? 'single' : 'double')} title={double ? '單頁' : '雙頁'}>{double ? <LuFile /> : <LuBookOpen />}</button>
+          <button className={'icon-btn bb-hide-phone' + (flipFx ? ' on' : '')} onClick={() => setFlipFx((v) => !v)} aria-pressed={flipFx} title={flipFx ? '翻頁動畫：開（按一下關閉）' : '翻頁動畫：關（按一下開啟）'}><LuSparkles /></button>
+          <button className="icon-btn bb-hide-phone" onClick={() => setSpread(double ? 'single' : 'double')} title={double ? '單頁' : '雙頁'}>{double ? <LuFile /> : <LuBookOpen />}</button>
           <button className="icon-btn" onClick={() => setZoom((z) => clampZ(z / 1.25))} disabled={zoom <= 1} title="縮小"><LuZoomOut /></button>
           <button className="zoom-val" onClick={() => setZoom(1)} title="符合螢幕">{zoom <= 1.001 ? <LuMaximize /> : Math.round(zoom * 100) + '%'}</button>
           <button className="icon-btn" onClick={() => setZoom((z) => clampZ(z * 1.25))} title="放大"><LuZoomIn /></button>

@@ -575,7 +575,7 @@ img, svg, canvas { max-width: 100%; }
   .bottombar .icon-btn, .bottombar .nav-btn { width: 34px; height: 34px; min-width: 34px; min-height: 34px; font-size: 19px; }
   .bottombar .bb-group { gap: 0; flex: none; }
   .bottombar .bb-nav { gap: 2px; min-width: 0; flex: 1 1 auto; }
-  .bottombar .bb-group:last-of-type .icon-btn:first-child { display: none; }
+  .bottombar .bb-hide-phone { display: none; }
   .bottombar .zoom-val { min-width: 40px; }
   .page-num input { width: 46px; height: 30px; }
   .page-num { font-size: 13px; gap: 2px; }
@@ -584,3 +584,6 @@ img, svg, canvas { max-width: 100%; }
   .rail-sep { width: .5px; height: auto; margin: 6px 4px; align-self: stretch; flex: none; }
   .toolrail .tool-pop { left: 0; top: calc(100% + 8px); }
 }
+
+.spread { will-change: transform; }
+.stage { perspective: none; }
